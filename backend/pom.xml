@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -25,11 +25,18 @@
         <maven.checkstyle.version>3.6.0</maven.checkstyle.version>
         <maven.pmd.version>3.28.0</maven.pmd.version>
         <spotbugs.maven.plugin.version>4.10.4.1</spotbugs.maven.plugin.version>
+        <!-- NÃO subir para 3.2.1: essa versão troca swagger-core-jakarta para uma
+             linha que deixa de arrastar transitivamente jackson-datatype-jsr310/
+             jackson-dataformat-yaml (Jackson 2.x), quebrando a compilação de
+             WebSocketMessageTest.java (usa JavaTimeModule do Jackson 2 direto).
+             Confirmado via mvn dependency:tree comparando as duas versões
+             (bump de deps 2026-11-30). Reavaliar junto com a correção do teste
+             (declarar a dependência Jackson 2 explicitamente) numa PR separada. -->
         <springdoc.version>3.1.1</springdoc.version>
         <!-- swagger-ui >= 5.32.13 bundles DOMPurify 3.4.13 (>= 3.2.7), corrige CVE-2026-41238/41239/41240 -->
         <swagger.ui.version>5.33.1</swagger.ui.version>
         <!-- Override de versões para CVEs além do que o BOM do Spring Boot gerencia -->
-        <postgresql.version>42.7.13</postgresql.version>
+        <postgresql.version>42.7.15</postgresql.version>
         <!-- 11.0.24: patch em cima de 11.0.23, que corrigia CVE-2026-55276/53434 (9.1) e
              CVE-2026-53404 (7.3), presentes em 11.0.22 -->
         <tomcat.version>11.0.24</tomcat.version>
@@ -42,8 +49,9 @@
         <checkstyle.failsOnError>true</checkstyle.failsOnError>
         <testGroups/>
         <!-- Spring AI 2.0.0 GA (2026-06-12) é o primeiro trem estável desenhado para
-             Spring Boot 4.0/4.1 — ver D-020 em docs/DECISIONS.md. -->
-        <spring-ai.version>2.0.1</spring-ai.version>
+             Spring Boot 4.0/4.1 — ver D-020 em docs/DECISIONS.md. 2.1.0 segue minor,
+             validado neste bump junto com spring-boot-starter-parent 4.2.0. -->
+        <spring-ai.version>2.1.0</spring-ai.version>
     </properties>
 
     <dependencyManagement>
@@ -218,7 +226,7 @@
             <!-- 1.85.x: corrige GHSA-574f-3g2m-x479 (Critical, CVSS 9.3) e
                  GHSA-c3fc-8qff-9hwx (Medium). Pinado direto para sobrescrever o
                  transitivo do web-push. Ver PR de bump de seguranca (OSV-Scanner). -->
-            <version>1.86</version>
+            <version>1.87</version>
         </dependency>
 
         <!-- SpringDoc OpenAPI (Swagger) -->
@@ -250,7 +258,7 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
-            <version>1.5.0</version>
+            <version>1.5.1</version>
             <scope>test</scope>
         </dependency>
 
