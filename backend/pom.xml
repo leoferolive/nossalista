@@ -254,6 +254,18 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- springdoc-openapi >= 3.2 parou de trazer jackson-datatype-jsr310
+             (classic, com.fasterxml.jackson) como transitiva. UserControllerTest
+             e WebSocketMessageTest usam JavaTimeModule diretamente para serializar
+             java.time via ObjectMapper classic — declarado explícito aqui, versão
+             alinhada ao jackson-databind classic já resolvido via jjwt-jackson. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>2.21.5</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Testcontainers-PostgreSQL (opt-in, ver D-031 em docs/DECISIONS.md):
              não substitui o H2 default da suíte — só a base class
              AbstractPostgresIT (e as classes que a estendem) sobe um Postgres
