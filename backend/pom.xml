@@ -25,7 +25,7 @@
         <maven.checkstyle.version>3.6.0</maven.checkstyle.version>
         <maven.pmd.version>3.28.0</maven.pmd.version>
         <spotbugs.maven.plugin.version>4.10.4.1</spotbugs.maven.plugin.version>
-        <springdoc.version>3.1.1</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <!-- swagger-ui >= 5.32.13 bundles DOMPurify 3.4.13 (>= 3.2.7), corrige CVE-2026-41238/41239/41240 -->
         <swagger.ui.version>5.33.1</swagger.ui.version>
         <!-- Override de versões para CVEs além do que o BOM do Spring Boot gerencia -->
@@ -218,7 +218,7 @@
             <!-- 1.85.x: corrige GHSA-574f-3g2m-x479 (Critical, CVSS 9.3) e
                  GHSA-c3fc-8qff-9hwx (Medium). Pinado direto para sobrescrever o
                  transitivo do web-push. Ver PR de bump de seguranca (OSV-Scanner). -->
-            <version>1.86</version>
+            <version>1.87</version>
         </dependency>
 
         <!-- SpringDoc OpenAPI (Swagger) -->
@@ -250,7 +250,19 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
-            <version>1.5.0</version>
+            <version>1.5.1</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- springdoc-openapi >= 3.2 parou de trazer jackson-datatype-jsr310
+             (classic, com.fasterxml.jackson) como transitiva. UserControllerTest
+             e WebSocketMessageTest usam JavaTimeModule diretamente para serializar
+             java.time via ObjectMapper classic — declarado explícito aqui, versão
+             alinhada ao jackson-databind classic já resolvido via jjwt-jackson. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>2.21.5</version>
             <scope>test</scope>
         </dependency>
 
