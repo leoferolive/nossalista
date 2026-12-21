@@ -1559,3 +1559,21 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   o host `elitedesk` rebootou (problema de PSU ja rastreado fora deste repo) — o alerta
   `NossaListaPodRestarting` passa a capturar isso automaticamente, sem precisar de
   investigacao manual a cada ocorrencia.
+
+## D-037 Erros do cliente detectados pelo Spring MVC retornam 4xx, nao 500
+
+- **Data:** 2026-12-21
+- **Contexto:** o alerta `NossaListaHttp5xxRateHigh` disparou por varreduras automaticas. O
+  catch-all `Exception.class` do `GlobalExceptionHandler` capturava tambem as excecoes do proprio
+  Spring MVC: `GET /.env` (`NoResourceFoundException`) e GET em rota so-POST
+  (`HttpRequestMethodNotSupportedException`) viravam 500 com stack trace em ERROR.
+- **Decisao:** `FrameworkExceptionHandler` (novo, precedencia sobre o catch-all) mapeia uma lista
+  **explicita** de tipos: recurso inexistente 404, metodo nao suportado 405 (com `Allow`), `Accept`
+  nao atendido 406, `Content-Type` nao suportado 415 e parametro de tipo invalido 400. Esses casos
+  sao logados em DEBUG, sem stack trace. JSON malformado ja era 400 (`McpOAuthExceptionHandler`).
+- **O que nao muda:** qualquer excecao fora da lista continua 500 logado em ERROR. O alerta segue
+  valendo para falhas reais.
+- **Alternativa descartada:** estender `ResponseEntityExceptionHandler` no `GlobalExceptionHandler`
+  — conflita com os `@ExceptionHandler` ja existentes para `MethodArgumentNotValidException` e
+  `MissingServletRequestParameterException` (mapeamento ambiguo impede o contexto de subir).
+- **Regressao:** `FrameworkExceptionStatusIntegrationTest`, em endpoints reais.
