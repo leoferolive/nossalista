@@ -1626,3 +1626,22 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   `rollback-prod.yml`; `kubectl rollout undo` deixaria o `ServiceMonitor` apontando para a 8081.
 - **Regressao:** `ProductionEndpointExposureTest` (config real de prod),
   `KubernetesManifestPortsTest` (portas dos manifestos) e `DevelopmentApiDocsTest`.
+
+## D-040 Requisicoes malformadas retornam 4xx e falha de e-mail gera alerta
+
+- **Data:** 2026-12-22
+- **Contexto:** depois da D-037 restavam dois 500 causados pelo cliente: parametro que o Tomcat nao
+  decodifica (`?token=%zz`) e POST `multipart/form-data` malformado. Em paralelo, a chave SMTP da
+  Brevo ficou desativada por dias (visto em 2026-12-18 e 2026-12-21) sem nenhum aviso.
+- **Decisao (4xx):** `InvalidParameterException` do Tomcat vira 400 no `FrameworkExceptionHandler`,
+  sem ecoar o valor recebido. Multipart foi desligado (`spring.servlet.multipart.enabled: false`),
+  pois o app nao recebe uploads: a requisicao segue a rota normal (404/405/415). Se um dia houver
+  upload, religar e tratar `MultipartException`.
+- **Decisao (e-mail):** `SmtpConnectionProbe` faz login no SMTP a cada 15 minutos, sem enviar nada, e
+  publica `nossalista_email_smtp_up`; `nossalista_email_send_total{outcome}` conta os envios. Alertas:
+  `NossaListaSmtpDown` (duas falhas seguidas) e `NossaListaEmailSendFailing` (qualquer falha).
+- **Alternativa descartada:** alertar so por falha de envio. Com pouco uso, a chave desativada
+  passaria despercebida ate alguem pedir um e-mail.
+- **Limite:** nenhum dos dois detecta e-mail aceito pela Brevo e nao entregue (spam, bounce).
+- **Regressao:** `MalformedRequestStatusIntegrationTest`, `SmtpConnectionProbeTest`,
+  `SmtpEmailServiceTest` e `ProductionEndpointExposureTest` (series presentes na coleta).

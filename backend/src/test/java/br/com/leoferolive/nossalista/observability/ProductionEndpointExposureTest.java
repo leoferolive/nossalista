@@ -1,15 +1,14 @@
 package br.com.leoferolive.nossalista.observability;
 
+import br.com.leoferolive.nossalista.support.ProductionConfigTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,24 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Garante o que a porta pública (8080, única roteada pelo Ingress) expõe em
  * produção e que a coleta do Prometheus continua na porta de management (D-039).
- *
- * <p>{@code spring.config.location} aponta para os arquivos reais de
- * {@code src/main/resources}: o {@code application.yml} de teste SUBSTITUI o de
- * produção no classpath (D-020), e sem isso este teste não protegeria nada.</p>
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "spring.config.location=file:src/main/resources/",
-    "management.server.port=0",
-    "management.health.mail.enabled=false",
-    "spring.datasource.url=jdbc:h2:mem:prod-exposure;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-    "jwt.secret=test-secret-key-minimum-32-characters-for-hmac-sha256-algorithm",
-    "app.mcp-oauth.signing-key=test-mcp-oauth-signing-key-minimum-32-bytes-for-hmac-testing"
-})
-@ActiveProfiles("prod")
+@ProductionConfigTest
 @DisplayName("Exposição de endpoints operacionais com a configuração de produção")
 class ProductionEndpointExposureTest {
 
@@ -75,6 +58,9 @@ class ProductionEndpointExposureTest {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody())
             .contains("jvm_memory_used_bytes", "process_uptime_seconds", "http_server_requests_seconds_bucket")
+            // Alertas de e-mail: as séries precisam existir antes da primeira falha.
+            .containsPattern("(?m)^nossalista_email_smtp_up\\{")
+            .containsPattern("(?m)^nossalista_email_send_total\\{[^}]*outcome=\"failure\"[^}]*} 0\\.0")
             // As probes compõem o denominador do alerta NossaListaHttp5xxRateHigh.
             .containsPattern("http_server_requests_seconds_count\\{[^}]*status=\"200\",uri=\"/readyz\"");
     }

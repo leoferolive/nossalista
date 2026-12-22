@@ -76,6 +76,11 @@ spring:
   thymeleaf:
     check-template-location: true
 
+  servlet:
+    multipart:
+      # O app não recebe uploads. Ligado, qualquer POST multipart malformado virava 500 (D-040).
+      enabled: false
+
   web:
     error:
       # Mensagens de exceção não vão para a resposta de /error. Substitui

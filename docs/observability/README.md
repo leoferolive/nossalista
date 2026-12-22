@@ -61,7 +61,7 @@ Verificar se está sendo raspado: `kubectl get servicemonitor -n nossalista`, ou
 
 ## Alertas (`PrometheusRule`)
 
-`k8s/prod/prometheusrule.yaml` define 5 alertas, roteados automaticamente pro Telegram
+`k8s/prod/prometheusrule.yaml` define os alertas abaixo, roteados automaticamente pro Telegram
 (roteamento genérico por `severity` em `homelab/helm/kps-values.yaml`, não precisa de config
 por app):
 
@@ -73,6 +73,8 @@ por app):
 | `NossaListaPodImagePullFailing` | warning | `ImagePullBackOff`/`ErrImagePull` |
 | `NossaListaHttp5xxRateHigh` | warning | Erro 5xx > 5% em 5min (mesmo threshold do painel "Taxa de erro 5xx") |
 | `NossaListaMcpErrorRateHigh` | warning | Erro MCP (business_error+denied) > 20% em 5min (mesmo threshold do painel MCP) |
+| `NossaListaSmtpDown` | warning | Login no SMTP falhando por 20min (o app testa a cada 15min) |
+| `NossaListaEmailSendFailing` | warning | Qualquer e-mail que falhou nos últimos 15min |
 
 ## Dashboard "NossaLista — Servidor MCP"
 
