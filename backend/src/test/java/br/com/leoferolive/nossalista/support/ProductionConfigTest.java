@@ -1,6 +1,7 @@
 package br.com.leoferolive.nossalista.support;
 
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.lang.annotation.ElementType;
@@ -14,6 +15,10 @@ import java.lang.annotation.Target;
  * <p>{@code spring.config.location} aponta para os arquivos reais de
  * {@code src/main/resources}: o {@code application.yml} de teste SUBSTITUI o de
  * produção no classpath (D-020), e sem isso os testes não protegeriam nada.</p>
+ *
+ * <p>O perfil {@code prod} liga {@code app.email.smtp.enabled}; {@link FakeSmtpMailSenderConfig}
+ * troca o sender SMTP real por um fake para que o probe agendado e o envio nunca abram
+ * conexão nem usem credenciais durante os testes.</p>
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -30,5 +35,6 @@ import java.lang.annotation.Target;
     "app.mcp-oauth.signing-key=test-mcp-oauth-signing-key-minimum-32-bytes-for-hmac-testing"
 })
 @ActiveProfiles("prod")
+@Import(FakeSmtpMailSenderConfig.class)
 public @interface ProductionConfigTest {
 }
