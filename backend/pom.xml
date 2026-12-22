@@ -30,9 +30,15 @@
         <swagger.ui.version>5.33.1</swagger.ui.version>
         <!-- Override de versões para CVEs além do que o BOM do Spring Boot gerencia -->
         <postgresql.version>42.7.13</postgresql.version>
-        <!-- 11.0.24: patch em cima de 11.0.23, que corrigia CVE-2026-55276/53434 (9.1) e
-             CVE-2026-53404 (7.3), presentes em 11.0.22 -->
-        <tomcat.version>11.0.24</tomcat.version>
+        <!-- 11.0.29: corrige CVE-2026-65905/65637 (9.8), CVE-2026-65182/68525/118028 (9.1),
+             presentes ate 11.0.24 (118028 ate 11.0.27). Remover quando o parent gerenciar
+             versao igual ou maior. Ver D-038 em docs/DECISIONS.md. -->
+        <tomcat.version>11.0.29</tomcat.version>
+        <!-- Jackson 3.x (app) e 2.x (jjwt, springdoc e codigo legado): patch acima do BOM do
+             Spring Boot 4.1.1 (3.1.5/2.21.5) por GHSA-7hhh/p6pp/cxp5/wv8q/q4xh/gx83/wjgm.
+             Sao as versoes que o Boot 4.1.2 gerencia; remover ao subir o parent. Ver D-038. -->
+        <jackson-bom.version>3.1.7</jackson-bom.version>
+        <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
         <netty.version>4.2.17.Final</netty.version>
         <!-- spring-boot-starter-parent 4.1.0 sobe o BOM do Flyway para 12.4.0 (major).
              Pinado em 11.20.3 (topo do major 11 já em uso) para manter este bump patch/minor-only;
@@ -66,14 +72,14 @@
                 <artifactId>jose4j</artifactId>
                 <version>0.9.7</version>
             </dependency>
-            <!-- Override transitive async-http-client de web-push:5.1.1 (vinha em 2.10.4)
-                 para 2.16.1 e corrigir CVE-2026-45300 (vazamento de Cookie em redirect
-                 cross-origin). Mesmo major 2.x, compatível. O async-http-client-netty-utils
-                 acompanha como dependência interna do próprio async-http-client. -->
+            <!-- Override transitive async-http-client de web-push:5.1.1 (vinha em 2.10.4).
+                 3.0.14 corrige CVE-2026-107226/107227/107228/107230, alem da CVE-2026-45300
+                 que motivou o override original. So PushAsyncService (web-push) usa esta lib;
+                 o app usa PushService, que envia via Apache HttpAsyncClient. Ver D-038. -->
             <dependency>
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
-                <version>3.0.13</version>
+                <version>3.0.14</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

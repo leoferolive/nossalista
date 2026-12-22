@@ -87,6 +87,10 @@ arquitetural em `docs/DECISIONS.md` (D-013, D-019).
   resíduo asynchttpclient em 2.10.4. Suite de testes: 484 testes, 0 falhas.
 - **2026-09-09:** `async-http-client` atualizado para **2.16.1** (patch/minor, mesmo major
   2.x) na rotina semanal de dependências — ver `docs/DECISIONS.md` D-013.
+- **2026-12-21:** `async-http-client` em **3.0.14** (já estava em 3.0.13), `tomcat.version` em
+  **11.0.29** e novos overrides `jackson-bom.version` **3.1.7** / `jackson-2-bom.version` **2.21.7**.
+  Remover os de Jackson ao subir para Spring Boot >= 4.1.2 e o do Tomcat ao subir para >= 4.1.4 —
+  ver `docs/DECISIONS.md` D-038.
 
 ### Bump para Spring Boot 4.0.7 (registrado em 2026-07-02, ver D-019)
 

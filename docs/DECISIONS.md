@@ -1577,3 +1577,25 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   — conflita com os `@ExceptionHandler` ja existentes para `MethodArgumentNotValidException` e
   `MissingServletRequestParameterException` (mapeamento ambiguo impede o contexto de subir).
 - **Regressao:** `FrameworkExceptionStatusIntegrationTest`, em endpoints reais.
+
+## D-038 Bump minimo de dependencias vulneraveis (OSV: 89 → 4 achados)
+
+- **Data:** 2026-12-21
+- **Contexto:** o scan completo do OSV-Scanner em `main` (v0.0.108) reportava 89 achados em 28
+  pacotes, incluindo runtime: Tomcat 11.0.24 (ate 9.8), Jackson 3.1.5/2.21.5, axios 1.18.1,
+  react-router 7.18.3 e as transitivas `follow-redirects` e `websocket-driver`.
+- **Decisao:** subir apenas pacotes com achado, na menor linha patch/minor que corrige:
+  - **Backend:** `tomcat.version` 11.0.29, `jackson-bom.version` 3.1.7, `jackson-2-bom.version`
+    2.21.7 e `async-http-client` 3.0.14. O Jackson foi fixado por propriedade em vez de subir o
+    parent para nao arrastar Spring Framework, Security e Hibernate junto. **Remover os overrides**
+    de Jackson ao subir para Spring Boot >= 4.1.2 e o do Tomcat ao subir para >= 4.1.4.
+  - **Frontend:** axios 1.20.0, react-router-dom 7.18.5, vite 6.4.6, vitest 5.0.5 e transitivas
+    dentro dos ranges ja declarados. Nenhum `overrides` novo.
+- **Orcamento de bundle:** o axios 1.20.0, revertido em 4525a95 por exceder 550 KiB, cabe no limite
+  atual de 650 KiB sem altera-lo: maior chunk 592805 → 598172 bytes.
+- **O que fica pendente (4 achados, todos so de dev, sem supressao nova):** exigem major.
+  - `glob` 11 e `minimatch` 10: presos por `workbox-build` 7.4.1 (ultima versao), via
+    `vite-plugin-pwa`. ESLint e typescript-eslint tambem usam `minimatch` 10.
+  - `parse5` 7: preso por `jsdom` 26; depende do major do jsdom (PR #140).
+- **Supressoes:** as duas entradas de `osv-scanner.toml` ja nao casam com nenhum achado e podem ser
+  removidas em mudanca propria.
