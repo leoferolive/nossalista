@@ -77,13 +77,13 @@ jobs:
           trap cleanup EXIT
 
           for i in {1..60}; do
-            if curl -fsS http://127.0.0.1:8080/actuator/health > /dev/null; then
+            if curl -fsS http://127.0.0.1:8081/actuator/health > /dev/null; then
               break
             fi
             sleep 1
           done
 
-          curl -fsS http://127.0.0.1:8080/actuator/health > /dev/null
+          curl -fsS http://127.0.0.1:8081/actuator/health > /dev/null
 
           cd ../frontend
           npm run test:e2e:fullstack

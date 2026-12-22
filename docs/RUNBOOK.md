@@ -26,6 +26,8 @@ npm run dev
 ## Validacao rapida
 
 - API health: `GET http://localhost:8080/api/health`
+- Actuator (health agregado, metricas): `http://localhost:8081/actuator`
+- Swagger UI (so no profile `dev`): `http://localhost:8080/swagger-ui.html`
 - Frontend: `http://localhost:5173`
 - Auth UI: landing em `http://localhost:5173/?auth=login` (rota `/login` e legada e redireciona para `/`)
 - Auditoria de versao implantada:
@@ -108,7 +110,18 @@ kubectl get servicemonitor -n nossalista
 kubectl get prometheusrule -n nossalista
 # up{namespace="nossalista"} deve retornar 1 (via port-forward do Prometheus, ver
 # docs/observability/README.md, ou o dashboard "NossaLista — Aplicação" no Grafana)
+
+# Actuator e documentação da API não existem no endereço público (esperado: 404)
+curl -s -o /dev/null -w '%{http_code}\n' https://nossalista.leoferolive.com.br/actuator/prometheus
+curl -s -o /dev/null -w '%{http_code}\n' https://nossalista.leoferolive.com.br/v3/api-docs
+
+# Health agregado (inclui SMTP), só por dentro do cluster
+kubectl exec -n nossalista deployment/nossalista -- curl -s http://localhost:8081/actuator/health
 ```
+
+Para voltar a uma versão anterior à D-039 (até `v0.0.108`), use o `rollback-prod.yml`, que
+reaplica também o `Service` e o `ServiceMonitor` da tag. `kubectl rollout undo` reverte só o
+Deployment: a coleta ficaria apontando para a 8081, que a versão antiga não abre.
 
 ## Release e Deploy (GitHub Actions)
 

@@ -1599,3 +1599,30 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   - `parse5` 7: preso por `jsdom` 26; depende do major do jsdom (PR #140).
 - **Supressoes:** as duas entradas de `osv-scanner.toml` ja nao casam com nenhum achado e podem ser
   removidas em mudanca propria.
+
+## D-039 Actuator em porta de management e documentacao da API so em dev
+
+- **Data:** 2026-12-21
+- **Contexto:** o Ingress de prod roteia `/` inteiro para a 8080, entao `/actuator/prometheus`,
+  `/actuator/health`, `/actuator/info` e `/v3/api-docs` eram publicos.
+- **Decisao:**
+  1. `management.server.port: 8081` em todos os profiles. A 8080 deixa de ter `/actuator/**`
+     (404). O `Service` de prod ganha a porta `management`, usada so pelo `ServiceMonitor`.
+  2. Probes em `/livez` e `/readyz` na 8080 (`probes.add-additional-paths`), e nao na 8081:
+     continuam testando a porta que atende usuarios e continuam contando em
+     `http_server_requests`. Requisicoes a 8081 nao geram essa metrica.
+  3. springdoc desligado por padrao e ligado so em `application-dev.yml`. A versao do swagger-ui
+     passa a vir do `pom.xml`: o springdoc procurava a versao que ele empacota e a UI dava 404.
+  4. `spring.web.error.include-message: never` substitui `server.error.include-message: always`,
+     chave que o Spring Boot 4 ja ignorava. Torna explicito o comportamento que ja valia.
+- **Evidencia para o item 2:** em 24h, probes foram ~25,9 mil de ~30 mil requisicoes. Recalculando o alerta de
+  5xx com os 15 dias retidos no Prometheus, a condicao ficou verdadeira por 107 min hoje, 107 min
+  sem a propria coleta e 325 min sem as probes.
+- **Alternativa descartada:** bloquear `/actuator` no Traefik. Nao mexeria na coleta, mas deixa o
+  endpoint na porta publica atras de uma regra de caminho: qualquer Ingress novo sem a regra
+  reabre o acesso.
+- **Consequencias:** `/livez` e `/readyz` ficam publicos (so `{"status":"UP"}`). Durante o deploy a
+  coleta falha do `kubectl apply` ate o pod novo subir. Rollback para tag anterior a esta deve usar
+  `rollback-prod.yml`; `kubectl rollout undo` deixaria o `ServiceMonitor` apontando para a 8081.
+- **Regressao:** `ProductionEndpointExposureTest` (config real de prod),
+  `KubernetesManifestPortsTest` (portas dos manifestos) e `DevelopmentApiDocsTest`.

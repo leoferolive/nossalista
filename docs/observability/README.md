@@ -24,7 +24,12 @@ Cada chamada de tool passa por `McpToolMetrics.record(toolName, () -> ...)`, que
   da chamada, incluindo os buckets `_bucket` necessários para `histogram_quantile` no Grafana.
 
 As métricas ficam expostas, junto com as demais métricas padrão do Spring Boot Actuator, em
-`GET /actuator/prometheus` (endpoint público — ver `SecurityConfig`).
+`GET /actuator/prometheus` na **porta de management 8081**, que o Ingress não roteia: no
+endereço público (8080) `/actuator/**` responde 404 (ver `docs/DECISIONS.md` D-039).
+
+As probes do Kubernetes ficam em `/livez` e `/readyz` na 8080, de propósito: requisições à 8081
+**não** geram `http_server_requests_*`, e as probes são mais de 85% do denominador do alerta
+`NossaListaHttp5xxRateHigh`. Movê-las para a 8081 faria poucos erros isolados dispararem o alerta.
 
 ### Por que não via Spring AOP
 
@@ -43,7 +48,8 @@ autenticar a requisição. Ver `docs/DECISIONS.md` D-023 para o histórico compl
 Expor o endpoint não basta: o Prometheus do `kube-prometheus-stack` só raspa alvos declarados
 via CRD `ServiceMonitor`/`PodMonitor` com o label `release: kps` (exigido pelo
 `serviceMonitorSelector` do `Prometheus` no cluster). Isso é feito em
-`k8s/prod/servicemonitor.yaml` — raspa `/actuator/prometheus` a cada 30s. Sem esse objeto os
+`k8s/prod/servicemonitor.yaml` — raspa `/actuator/prometheus` a cada 30s pela porta `management`
+(8081) do Service. Sem esse objeto os
 dois dashboards ficam com "No data" nos painéis baseados em Prometheus mesmo com o endpoint
 funcionando normalmente (foi exatamente o que aconteceu até D-033 em `docs/DECISIONS.md`).
 Hoje só `prod` está coberto — `dev` não tem `ServiceMonitor` (e `k8s/dev/service.yaml` também

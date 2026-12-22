@@ -28,6 +28,15 @@ jwt:
   secret: ${JWT_SECRET}
   expiration: 604800000  # 7 dias em milissegundos
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    # Valor do pom.xml (filtrado pelo Maven). O springdoc assume a versão que ele
+    # empacota; como o pom fixa outra, a UI respondia 404 em /swagger-ui/index.html.
+    version: "@swagger.ui.version@"
+
 management:
   health:
     mail:

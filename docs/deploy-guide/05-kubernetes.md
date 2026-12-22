@@ -80,7 +80,7 @@ spec:
               cpu: "1000m"
           startupProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             initialDelaySeconds: 60
             periodSeconds: 10
@@ -90,14 +90,14 @@ spec:
             failureThreshold: 30
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /readyz
               port: 8080
             periodSeconds: 5
             timeoutSeconds: 5
@@ -226,7 +226,7 @@ spec:
               cpu: "1000m"
           startupProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             initialDelaySeconds: 60
             periodSeconds: 10
@@ -236,14 +236,14 @@ spec:
             failureThreshold: 30
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /readyz
               port: 8080
             periodSeconds: 5
             timeoutSeconds: 5
