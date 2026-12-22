@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
+import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -33,19 +34,22 @@ public class SmtpEmailService implements EmailService {
     private final String fromEmail;
     private final String fromName;
     private final String frontendUrl;
+    private final EmailMetrics emailMetrics;
 
     public SmtpEmailService(
         JavaMailSender mailSender,
         ITemplateEngine templateEngine,
         @Value("${app.email.from}") String fromEmail,
         @Value("${app.email.from-name}") String fromName,
-        @Value("${frontend.url}") String frontendUrl
+        @Value("${frontend.url}") String frontendUrl,
+        EmailMetrics emailMetrics
     ) {
         this.mailSender = mailSender;
         this.templateEngine = templateEngine;
         this.fromEmail = fromEmail;
         this.fromName = fromName;
         this.frontendUrl = frontendUrl;
+        this.emailMetrics = emailMetrics;
     }
 
     /**
@@ -123,7 +127,9 @@ public class SmtpEmailService implements EmailService {
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
             mailSender.send(mimeMessage);
-        } catch (MessagingException | java.io.UnsupportedEncodingException e) {
+            emailMetrics.recordSent();
+        } catch (MessagingException | MailException | java.io.UnsupportedEncodingException e) {
+            emailMetrics.recordFailed();
             log.error("Failed to send email to: {}", maskEmail(to), e);
             throw new EmailSendException("Erro ao enviar e-mail", e);
         }

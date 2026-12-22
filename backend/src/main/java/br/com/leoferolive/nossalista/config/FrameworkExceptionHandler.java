@@ -1,6 +1,7 @@
 package br.com.leoferolive.nossalista.config;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -86,6 +87,19 @@ public class FrameworkExceptionHandler {
     ) {
         return clientError(HttpStatus.BAD_REQUEST, HttpHeaders.EMPTY, "invalid-parameter",
             "Parâmetro inválido", "Valor inválido para o parâmetro '" + ex.getName() + "'", request);
+    }
+
+    /**
+     * Query string ou formulário que o Tomcat não decodifica: 400. Exemplo:
+     * {@code GET /api/auth/verify-email?token=%zz}. Não ecoa a mensagem, que contém o
+     * valor recebido (pode ser um token).
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<ProblemDetail> handleUndecodableParameter(
+        InvalidParameterException ex, HttpServletRequest request
+    ) {
+        return clientError(HttpStatus.BAD_REQUEST, HttpHeaders.EMPTY, "invalid-parameter",
+            "Parâmetro inválido", "Os parâmetros da requisição não puderam ser decodificados", request);
     }
 
     private ResponseEntity<ProblemDetail> clientError(

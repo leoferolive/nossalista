@@ -95,3 +95,29 @@ spec:
           annotations:
             summary: "nossalista: > 20% de erro nas tools MCP"
             description: "Taxa de erro (business_error + denied): {{ $value | humanizePercentage }} nos últimos 5min."
+
+    - name: nossalista.email
+      interval: 30s
+      rules:
+        - alert: NossaListaSmtpDown
+          # O app testa o login a cada 15min (SmtpConnectionProbe): 20min exigem duas
+          # falhas seguidas, para uma oscilação de rede isolada não alertar.
+          expr: max(nossalista_email_smtp_up{namespace="nossalista"}) == 0
+          for: 20m
+          labels:
+            severity: warning
+            namespace: nossalista
+          annotations:
+            summary: "nossalista: login no servidor de e-mail falhando"
+            description: "Cadastro, redefinição de senha e link mágico não enviam e-mail. Verificar a chave SMTP na Brevo (app.brevo.com > SMTP & API)."
+
+        - alert: NossaListaEmailSendFailing
+          # Cobre o que o login não mostra: remetente recusado, cota esgotada etc.
+          expr: sum(increase(nossalista_email_send_total{namespace="nossalista",outcome="failure"}[15m])) > 0
+          for: 0m
+          labels:
+            severity: warning
+            namespace: nossalista
+          annotations:
+            summary: "nossalista: falha ao enviar e-mail"
+            description: "Pelo menos um e-mail falhou nos últimos 15min — procurar \"Failed to send email\" nos logs do pod."
