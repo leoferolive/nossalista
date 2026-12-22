@@ -41,7 +41,7 @@ COPY --from=backend-builder /app/app.jar app.jar
 USER appuser
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -f http://localhost:8080/actuator/health || exit 1
+  CMD curl -f http://localhost:8080/livez || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
@@ -62,7 +62,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 | `RUN mvn dependency:go-offline` | Cache de dependências Maven em camada separada |
 | Seleção explícita do jar (`/app/app.jar`) | Evita o glob `target/*.jar` (pega `.original` ou jars de plugins); alinhado ao smoke test do CI |
 | `USER appuser` | Segurança: não rodar como root |
-| `HEALTHCHECK` | K8s usa `/actuator/health` para liveness, mas Docker usa este (via curl) |
+| `HEALTHCHECK` | K8s usa `/livez` e `/readyz` nas probes, mas Docker usa este (via curl) |
 
 ## 4. Verificação do Build Local
 
@@ -86,7 +86,7 @@ docker run -p 8080:8080 \
   nossalista:local
 
 # Verificações após inicialização (~60s para Spring Boot)
-curl http://localhost:8080/actuator/health
+curl http://localhost:8080/readyz
 # Esperado: {"status":"UP"}
 
 curl http://localhost:8080/

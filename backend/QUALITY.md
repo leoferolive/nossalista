@@ -158,7 +158,7 @@ Todas as etapas de decoracao usam `continue-on-error` — nunca quebram o pipeli
 java -jar target/nossalista-0.0.1-SNAPSHOT.jar --spring.profiles.active=ci
 ```
 
-- O profile `ci` usa H2 e permite validar `GET /actuator/health` localmente.
-- Metricas Prometheus expostas em `GET /actuator/prometheus` (Micrometer; HTTP + JVM, tag `application=nossalista`) para scrape do kube-prometheus-stack — inclui `mcp_tool_calls_total`/`mcp_tool_duration_seconds` por tool MCP (ver `docs/observability/`).
+- O profile `ci` usa H2 e permite validar `GET http://localhost:8081/actuator/health` localmente.
+- Metricas Prometheus expostas em `GET /actuator/prometheus` na porta de management 8081, fora do Ingress (Micrometer; HTTP + JVM, tag `application=nossalista`) para scrape do kube-prometheus-stack — inclui `mcp_tool_calls_total`/`mcp_tool_duration_seconds` por tool MCP (ver `docs/observability/`).
 - O endpoint tecnico `GET /api/health` tambem deve responder com `version`, `gitSha`, `gitTag`, `environment` e `buildTime` coerentes com os metadados de build/deploy.
 - O CI (`backend-quality`, step "Backend runtime smoke") automatiza este smoke test contra o jar empacotado e ainda valida `POST /mcp` sem token, esperando `401` (rota Streamable existente e autenticacao ativa) — ver D-020/D-023 em `docs/DECISIONS.md` sobre por que essa checagem existe (config de protocolo MCP presente so no profile de teste ja causou 500 em producao).

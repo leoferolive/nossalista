@@ -131,7 +131,7 @@ curl -v http://nossalista.home/
 # Testar API
 curl http://nossalista.home/api/health
 # Ou
-curl http://nossalista.home/actuator/health
+curl http://nossalista.home/readyz
 
 # Testar que rotas do React Router funcionam
 curl http://nossalista.home/listas

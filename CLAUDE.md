@@ -202,8 +202,8 @@ src/
 
 ### Kubernetes (k8s/)
 
-- `deployment.yaml`: Deployment com 1 réplica, health checks em `/actuator/health`
-- `service.yaml`: Service tipo ClusterIP
+- `deployment.yaml`: Deployment com 1 réplica, probes em `/livez` e `/readyz` (8080); actuator so na porta 8081, fora do Ingress (D-039)
+- `service.yaml`: Service tipo ClusterIP (em prod, a porta `management` 8081 serve so ao `ServiceMonitor`)
 - `ingress.yaml`: Ingress Traefik para `nossalista.leoferolive.com.br`
 - `namespace.yaml`: Namespace dedicado `nossalista`
 

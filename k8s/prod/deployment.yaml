@@ -21,6 +21,8 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
+            # Actuator (métricas e health agregado); não roteada pelo Ingress.
+            - containerPort: 8081
           envFrom:
             - secretRef:
                 name: nossalista-secrets
@@ -42,7 +44,7 @@ spec:
               cpu: "750m"
           startupProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             # Janela de boot = initialDelaySeconds + periodSeconds*failureThreshold
             # = 60 + 10*30 = 360s. O boot no Pi ARM mede ~180-195s e, durante um
@@ -54,14 +56,14 @@ spec:
             failureThreshold: 30
           livenessProbe:
             httpGet:
-              path: /actuator/health/liveness
+              path: /livez
               port: 8080
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /actuator/health/readiness
+              path: /readyz
               port: 8080
             periodSeconds: 5
             timeoutSeconds: 5
