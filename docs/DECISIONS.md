@@ -1668,14 +1668,21 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
 - **Ver também:** `docs/quality-gate-debt.md` (entrada "2026-12-28") e PR
   `chore/deps-upgrade-2026-12-28`.
 
-## D-042 Identidade Google por subject, handoff atomico e revogacao por versao
+## D-043 Identidade Google por subject, handoff atomico e revogacao por versao
 
 - **Identidade:** o Google e tratado como OIDC; a chave da identidade local e
   `(provider=GOOGLE, issuer=https://accounts.google.com, subject=sub)`, nunca o e-mail.
   O callback exige `sub` e `email_verified=true`. A tabela `user_auth_identities`
   permite vinculo estavel e impede associacao automatica de uma conta EMAIL por e-mail.
   Contas GOOGLE antigas sem subject podem ser migradas uma vez por e-mail verificado
-  ate **2026-12-18T03:00:00Z**; depois disso, a recuperacao usa magic link/suporte.
+  ate `GOOGLE_LEGACY_BINDING_DEADLINE` (default **2027-04-01T03:00:00Z**); depois disso, a
+  recuperacao usa magic link/suporte. O prazo e de 90 dias e deve ser ajustado para a data
+  do deploy + 90 dias. E um instante absoluto, e nao uma duracao a partir do startup, para
+  que um restart nao reabra a janela; valor invalido impede o startup. Substitui o prazo
+  fixo original (2026-12-18), que venceu antes do deploy.
+- **Recusa do Google:** vinculo e emissao do handoff compartilham uma transacao em
+  `GoogleLoginHandoffService`; o handler captura a recusa fora dela e redireciona para a
+  tela de erro, sem gravar estado parcial.
 - **Handoff:** o code do redirect Google continua opaco. Durante o rollout V19, novas
   linhas dual-write SHA-256(code), `user_id`, expiracao e `consumed_at`, alem de
   `code`/JWT legado assinado com o `sv` atual para que pods pre-V19 possam concluir a

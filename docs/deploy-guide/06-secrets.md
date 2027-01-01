@@ -43,6 +43,7 @@ kubectl create secret generic nossalista-secrets \
   --from-literal=OAUTH2_REQUEST_SIGNING_KEY=<oauth2-request-key-min-32-chars-dev> \
   --from-literal=GOOGLE_CLIENT_ID=<google-client-id> \
   --from-literal=GOOGLE_CLIENT_SECRET=<google-client-secret> \
+  --from-literal=GOOGLE_LEGACY_BINDING_DEADLINE=<data-do-deploy-mais-90-dias-iso-utc> \
   --from-literal=FRONTEND_URL=http://nossalista.home
 ```
 
@@ -59,6 +60,7 @@ kubectl create secret generic nossalista-secrets \
   --from-literal=OAUTH2_REQUEST_SIGNING_KEY=<oauth2-request-key-min-32-chars-prod> \
   --from-literal=GOOGLE_CLIENT_ID=<google-client-id> \
   --from-literal=GOOGLE_CLIENT_SECRET=<google-client-secret> \
+  --from-literal=GOOGLE_LEGACY_BINDING_DEADLINE=<data-do-deploy-mais-90-dias-iso-utc> \
   --from-literal=FRONTEND_URL=https://nossalista.leoferolive.com.br
 ```
 
@@ -101,6 +103,20 @@ kubectl rollout restart deployment/nossalista -n nossalista
 
 > **Rotação da chave:** ao trocar `OAUTH2_REQUEST_SIGNING_KEY`, mova o valor antigo para `OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS` e defina `OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS_RETIREMENT_DEADLINE` (UTC ISO-8601, ex. `2026-01-01T12:03:00Z`, no máximo 180 s após o startup do pod) para que logins OAuth2 em andamento não quebrem. Depois do prazo, remova as duas variáveis `_PREVIOUS*` do secret (`kubectl patch ... --type json -p '[{"op":"remove","path":"/data/OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS"}]'`).
 
+#### Definir `GOOGLE_LEGACY_BINDING_DEADLINE` no primeiro deploy com a V19
+
+Prazo para vincular contas Google antigas pelo e-mail verificado (D-043). Calcule uma única vez, na data do deploy, e não recalcule em restarts ou deploys seguintes. Sem a variável vale o default `2027-04-01T03:00:00Z`; um valor inválido impede o startup.
+
+```bash
+# Data do deploy + 90 dias, em UTC (GNU date)
+DEADLINE=$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)
+
+kubectl patch secret nossalista-secrets -n nossalista --type merge \
+  -p "{\"stringData\":{\"GOOGLE_LEGACY_BINDING_DEADLINE\":\"$DEADLINE\"}}"
+```
+
+Aplique antes do deploy, ou reinicie o deployment depois: variáveis de `envFrom` só são lidas na criação do pod. Para dev, use `-n nossalista-dev`.
+
 ---
 
 ## 3. Referência de Variáveis
@@ -117,6 +133,7 @@ kubectl rollout restart deployment/nossalista -n nossalista
 | `OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS_RETIREMENT_DEADLINE` | Opcional, exigida junto com `_PREVIOUS`. Instante UTC ISO-8601 (`...Z`) de aposentadoria da chave anterior, até 180 s após o startup | vazia | vazia |
 | `GOOGLE_CLIENT_ID` | Client ID OAuth Google | compartilhado | compartilhado |
 | `GOOGLE_CLIENT_SECRET` | Client Secret OAuth Google | compartilhado | compartilhado |
+| `GOOGLE_LEGACY_BINDING_DEADLINE` | Opcional. Instante ISO-8601 com fuso até quando contas Google antigas podem ser vinculadas por e-mail; default `2027-04-01T03:00:00Z` | deploy + 90 dias | deploy + 90 dias |
 | `FRONTEND_URL` | URL base do frontend (CORS + OAuth redirect) | `http://nossalista.home` | `https://nossalista.leoferolive.com.br` |
 
 ### Gerar JWT_SECRET e OAUTH2_REQUEST_SIGNING_KEY seguros

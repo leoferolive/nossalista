@@ -6,7 +6,7 @@ Create V19 with external Google identities, `users.session_version INT NOT NULL 
 
 ## Task 2: Google identity binding
 
-Authenticate Google users by `(provider, issuer, subject)`, where issuer is the configured canonical `https://accounts.google.com`. Require a nonblank `sub` and `email_verified=true`; never use e-mail as an identity key. For a known identity, update display data and last use. For an unbound legacy `GOOGLE` user only, bind once by matching verified e-mail until `2026-12-18T03:00:00Z`. Reject an `EMAIL` account e-mail collision without a session. New Google users get a new identity and an e-mail verification status equal to the provider claim. Redirect rejected provider callbacks to the existing SPA callback with a generic error code; do not expose account existence.
+Authenticate Google users by `(provider, issuer, subject)`, where issuer is the configured canonical `https://accounts.google.com`. Require a nonblank `sub` and `email_verified=true`; never use e-mail as an identity key. For a known identity, update display data and last use. For an unbound legacy `GOOGLE` user only, bind once by matching verified e-mail until `GOOGLE_LEGACY_BINDING_DEADLINE` (originally fixed at `2026-12-18T03:00:00Z`; see D-043). Reject an `EMAIL` account e-mail collision without a session. New Google users get a new identity and an e-mail verification status equal to the provider claim. Redirect rejected provider callbacks to the existing SPA callback with a generic error code; do not expose account existence.
 
 This parallel task owns the identity domain, repository/service and focused tests only. Shared callback/controller integration is owned by Task 5 to keep parallel branches non-overlapping.
 

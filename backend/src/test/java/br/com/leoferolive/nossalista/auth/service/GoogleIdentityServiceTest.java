@@ -10,6 +10,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GoogleIdentityServiceTest {
 
     private static final String ISSUER = "https://accounts.google.com";
+    private static final Instant DEADLINE = Instant.parse("2027-04-01T03:00:00Z");
     private static final Instant NOW = Instant.parse("2026-09-19T12:00:00Z");
 
     @Autowired
@@ -115,9 +118,21 @@ class GoogleIdentityServiceTest {
     }
 
     @Test
-    void doesNotMigrateLegacyGoogleUserAfterDeadline() {
+    void bindsLegacyGoogleUserInTheLastInstantBeforeDeadline() {
+        User user = persist(user(AuthProvider.GOOGLE, "person@example.com"));
+
+        User resolved = serviceAt(DEADLINE.minusNanos(1))
+            .resolve(claims("subject-1", "person@example.com", true));
+
+        assertThat(resolved.getId()).isEqualTo(user.getId());
+        assertThat(findIdentity("subject-1")).isPresent();
+    }
+
+    @ParameterizedTest(name = "{0}s depois do prazo")
+    @ValueSource(longs = {0, 1, 86_400})
+    void doesNotMigrateLegacyGoogleUserFromDeadlineOnward(long secondsAfterDeadline) {
         persist(user(AuthProvider.GOOGLE, "person@example.com"));
-        GoogleIdentityService expiredService = serviceAt(Instant.parse("2026-12-18T03:00:00Z"));
+        GoogleIdentityService expiredService = serviceAt(DEADLINE.plusSeconds(secondsAfterDeadline));
 
         assertThatThrownBy(() -> expiredService.resolve(claims("subject-1", "person@example.com", true)))
             .isInstanceOf(GoogleIdentityRejectedException.class);
@@ -127,7 +142,7 @@ class GoogleIdentityServiceTest {
 
     @Test
     void createsNewGoogleUserAfterLegacyMigrationDeadline() {
-        GoogleIdentityService expiredService = serviceAt(Instant.parse("2026-12-18T03:00:00Z"));
+        GoogleIdentityService expiredService = serviceAt(DEADLINE);
 
         User created = expiredService.resolve(claims("subject-1", "person@example.com", true));
         flushAndClear();
@@ -166,6 +181,7 @@ class GoogleIdentityServiceTest {
             identityRepository,
             userRepository,
             new FakeGoogleUsernameGenerator("person"),
+            DEADLINE,
             Clock.fixed(instant, ZoneOffset.UTC)
         );
     }

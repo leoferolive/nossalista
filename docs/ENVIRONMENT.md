@@ -25,6 +25,7 @@ Importantes (com default em alguns cenarios):
 - `DATABASE_USER` (default: `nossalista`)
 - `FRONTEND_URL` (default: `http://localhost:5173`)
 - `REQUIRE_EMAIL_VERIFICATION` -> `app.auth.require-email-verification` (default: `false`)
+- `GOOGLE_LEGACY_BINDING_DEADLINE` -> `app.auth.google.legacy-binding-deadline` (default: `2027-04-01T03:00:00Z`)
 - `MCP_OAUTH_SIGNING_KEY`, `MCP_OAUTH_ISSUER`, `MCP_OAUTH_RESOURCE` — ver secao dedicada abaixo
 
 > **`MCP_OAUTH_SIGNING_KEY` e fail-fast (obrigatoria em todos os ambientes):**
@@ -70,6 +71,12 @@ Importantes (com default em alguns cenarios):
 > em UTC ISO-8601 (por exemplo, `2026-09-22T12:03:00Z`). A chave anterior e
 > aceita somente antes desse prazo; defina-o para no maximo 180 segundos apos a
 > rotacao e remova ambas as variaveis ao encerrar a janela.
+
+> **`GOOGLE_LEGACY_BINDING_DEADLINE` (D-043):** instante absoluto ISO-8601 com fuso ate
+> quando uma conta Google criada antes da V19 pode ser vinculada pelo e-mail verificado.
+> No instante exato do prazo a janela ja esta fechada. **Ajuste para a data do deploy + 90
+> dias:** o default so equivale a 90 dias contados de 2027-01-01. Nao e relativo ao startup,
+> entao reiniciar o pod nao renova a janela. Valor vazio ou invalido impede o startup.
 
 Referencia de exemplo:
 - `backend/.env.example`

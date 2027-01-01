@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
 /**
@@ -26,33 +27,42 @@ public class GoogleIdentityService {
 
     private static final String PROVIDER = "GOOGLE";
     private static final String DEFAULT_ISSUER = "https://accounts.google.com";
-    private static final Instant LEGACY_BINDING_DEADLINE =
-        Instant.parse("2026-12-18T03:00:00Z");
 
     private final UserAuthIdentityRepository identityRepository;
     private final UserRepository userRepository;
     private final AuthService authService;
     private final Clock clock;
     private final String canonicalIssuer;
+    private final Instant legacyBindingDeadline;
 
-    /** Creates the application resolver using the configured issuer. */
+    /**
+     * Creates the application resolver using the configured issuer and deadline.
+     *
+     * <p>The deadline is an absolute instant, never relative to startup: a relative one would
+     * reopen the e-mail based binding window on every restart.</p>
+     *
+     * @throws IllegalStateException if the deadline is not an ISO-8601 instant with a zone
+     */
     @Autowired
     public GoogleIdentityService(
         UserAuthIdentityRepository identityRepository,
         UserRepository userRepository,
         AuthService authService,
-        @Value("${app.auth.google.issuer:https://accounts.google.com}") String canonicalIssuer
+        @Value("${app.auth.google.issuer:https://accounts.google.com}") String canonicalIssuer,
+        @Value("${app.auth.google.legacy-binding-deadline}") String legacyBindingDeadline
     ) {
-        this(identityRepository, userRepository, authService, canonicalIssuer, Clock.systemUTC());
+        this(identityRepository, userRepository, authService, canonicalIssuer,
+            parseLegacyBindingDeadline(legacyBindingDeadline), Clock.systemUTC());
     }
 
     GoogleIdentityService(
         UserAuthIdentityRepository identityRepository,
         UserRepository userRepository,
         AuthService authService,
+        Instant legacyBindingDeadline,
         Clock clock
     ) {
-        this(identityRepository, userRepository, authService, DEFAULT_ISSUER, clock);
+        this(identityRepository, userRepository, authService, DEFAULT_ISSUER, legacyBindingDeadline, clock);
     }
 
     private GoogleIdentityService(
@@ -60,12 +70,14 @@ public class GoogleIdentityService {
         UserRepository userRepository,
         AuthService authService,
         String canonicalIssuer,
+        Instant legacyBindingDeadline,
         Clock clock
     ) {
         this.identityRepository = identityRepository;
         this.userRepository = userRepository;
         this.authService = authService;
         this.canonicalIssuer = canonicalIssuer;
+        this.legacyBindingDeadline = legacyBindingDeadline;
         this.clock = clock;
     }
 
@@ -194,7 +206,16 @@ public class GoogleIdentityService {
     }
 
     private boolean isBeforeLegacyDeadline() {
-        return clock.instant().isBefore(LEGACY_BINDING_DEADLINE);
+        return clock.instant().isBefore(legacyBindingDeadline);
+    }
+
+    private static Instant parseLegacyBindingDeadline(String configuredDeadline) {
+        try {
+            return Instant.parse(configuredDeadline.trim());
+        } catch (DateTimeParseException exception) {
+            throw new IllegalStateException("GOOGLE_LEGACY_BINDING_DEADLINE inválido: \"" + configuredDeadline
+                + "\"; esperado instante ISO-8601 com fuso, ex. 2027-04-01T03:00:00Z", exception);
+        }
     }
 
     private LocalDateTime now() {
