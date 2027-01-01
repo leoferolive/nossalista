@@ -32,3 +32,15 @@ dev-only na arvore de devDependencies do frontend:
 Risco real baixo: exploracao exigiria padrao glob malicioso alimentado ao
 tooling de lint/build local, nao ao runtime de producao.
 """
+
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+ignoreUntil = 2027-04-01
+reason = """
+jjwt-impl 0.13.0 (CVE-2026-142242, 8.2): DoS por descompressao ao
+descriptografar um JWE. Sem versao corrigida publicada em 2027-01-01. Os
+parsers de JwtService e McpOAuthJwtService so configuram verifyWith (HMAC),
+entao um JWE e recusado antes da descompressao, o que foi confirmado em teste
+isolado. Nao configurar decryptWith nem keyLocator enquanto esta entrada
+existir. Remover ao subir para a versao corrigida.
+"""

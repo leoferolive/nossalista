@@ -1681,8 +1681,9 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   Boot 4.1.3 gerencia (3.1.8/2.21.8, 11.0.27, 4.2.20 e 42.7.14), conforme a regra da D-041.
 - **Exposicao:** o app nao usa `EndpointRequest`, `PathRequest` nem `ELRequestMatcher`; o bump e
   preventivo.
-- **O que fica pendente, sem supressao nova:**
+- **O que fica pendente:**
   - `jjwt-impl` 0.13.0 (CVE-2026-142242, 8.2): sem versao corrigida. Os parsers de `JwtService` e
     `McpOAuthJwtService` so configuram `verifyWith`, entao um JWE e recusado antes da
     descompressao. Nao configurar `decryptWith` nem `keyLocator` enquanto nao houver correcao.
+    Suprimido em `osv-scanner.toml` ate 2027-04-01, para que um achado novo volte a se destacar.
   - `glob`, `minimatch` e `parse5`: so de dev, exigem major (ver D-038).
