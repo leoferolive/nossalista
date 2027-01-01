@@ -2,9 +2,7 @@ package br.com.leoferolive.nossalista.auth;
 
 import br.com.leoferolive.nossalista.auth.provider.GoogleOAuth2ClaimsAdapter;
 import br.com.leoferolive.nossalista.auth.service.GoogleIdentityRejectedException;
-import br.com.leoferolive.nossalista.auth.service.GoogleIdentityService;
-import br.com.leoferolive.nossalista.auth.service.OAuthCodeStore;
-import br.com.leoferolive.nossalista.user.domain.User;
+import br.com.leoferolive.nossalista.auth.service.GoogleLoginHandoffService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,7 +11,6 @@ import org.springframework.security.oauth2.client.authentication.OAuth2Authentic
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 /**
@@ -30,8 +27,7 @@ import java.io.IOException;
 @Component
 public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
-    private final GoogleIdentityService googleIdentityService;
-    private final OAuthCodeStore oauthCodeStore;
+    private final GoogleLoginHandoffService handoffService;
     private final GoogleOAuth2ClaimsAdapter googleClaimsAdapter;
 
     @Value("${frontend.url:http://localhost:5173}")
@@ -41,30 +37,29 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
      * Configures the Google callback handler with its typed provider adapter.
      *
      * <pre>{@code
-     * new OAuth2SuccessHandler(identityService, oauthCodeStore, googleClaimsAdapter);
+     * new OAuth2SuccessHandler(handoffService, googleClaimsAdapter);
      * }</pre>
      *
-     * @param googleIdentityService resolver for trusted Google identities
-     * @param oauthCodeStore issuer for one-time browser handoff codes
+     * @param handoffService transactional identity resolution and one-time code issuer
      * @param googleClaimsAdapter adapter for Google's OAuth2 user payload
      */
-    public OAuth2SuccessHandler(GoogleIdentityService googleIdentityService,
-                                OAuthCodeStore oauthCodeStore,
+    public OAuth2SuccessHandler(GoogleLoginHandoffService handoffService,
                                 GoogleOAuth2ClaimsAdapter googleClaimsAdapter) {
-        this.googleIdentityService = googleIdentityService;
-        this.oauthCodeStore = oauthCodeStore;
+        this.handoffService = handoffService;
         this.googleClaimsAdapter = googleClaimsAdapter;
     }
 
     /**
      * Processa autenticação bem-sucedida do Google OAuth2
      *
+     * <p>Não é {@code @Transactional}: a recusa é capturada aqui, fora da transação de
+     * {@link GoogleLoginHandoffService}, e o redirect só ocorre depois do commit.</p>
+     *
      * @param request requisição HTTP
      * @param response resposta HTTP
      * @param authentication objeto de autenticação OAuth2
      * @throws IOException se houver erro no redirect
      */
-    @Transactional
     @Override
     public void onAuthenticationSuccess(
         HttpServletRequest request,
@@ -75,8 +70,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         OAuth2AuthenticationToken oauth2Token = (OAuth2AuthenticationToken) authentication;
         OAuth2User oauth2User = oauth2Token.getPrincipal();
         try {
-            User user = googleIdentityService.resolve(googleClaimsAdapter.from(oauth2User));
-            String code = oauthCodeStore.issue(user);
+            String code = handoffService.issueFor(googleClaimsAdapter.from(oauth2User));
             response.sendRedirect(String.format("%s/auth/callback?code=%s", frontendUrl, code));
         } catch (GoogleIdentityRejectedException exception) {
             response.sendRedirect(frontendUrl + "/auth/callback?error=google_identity_rejected");

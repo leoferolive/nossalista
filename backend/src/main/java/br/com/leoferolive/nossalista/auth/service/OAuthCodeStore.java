@@ -53,10 +53,6 @@ public class OAuthCodeStore {
         this.ttl = ttl;
     }
 
-    protected OAuthCodeStore(OAuthAuthorizationCodeRepository repository) {
-        this(repository, null, null, DEFAULT_TTL);
-    }
-
     /**
      * Creates a dual-written handoff for a user during the V19 rolling deployment.
      *
