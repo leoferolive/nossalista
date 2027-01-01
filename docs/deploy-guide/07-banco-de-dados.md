@@ -122,7 +122,7 @@ kubectl logs -f deployment/nossalista-dev -n nossalista-dev | grep -E "Flyway|Hi
 
 # Health check (readinessProbe verifica conexão ao banco)
 kubectl exec -it deployment/nossalista-dev -n nossalista-dev -- \
-  curl -s http://localhost:8080/actuator/health | python3 -m json.tool
+  curl -s http://localhost:8081/actuator/health | python3 -m json.tool
 # "db": {"status": "UP"} indica conexão ok
 ```
 

@@ -55,7 +55,7 @@ Marcar `[x]` ao concluir cada item.
 - [x] Substituir `Dockerfile` raiz pelo multi-stage com Node 22 + Maven 25 + JRE — ver [02-dockerfile.md](02-dockerfile.md) seção 2
 - [x] Testar build local: `docker build -t nossalista:local .`
 - [x] Testar container local com variáveis de ambiente — ver [02-dockerfile.md](02-dockerfile.md) seção 4
-  - `curl http://localhost:8080/actuator/health` → `{"status":"UP"}`
+  - `curl http://localhost:8080/readyz` → `{"status":"UP"}`
   - `curl http://localhost:8080/` → HTML do React SPA
 
 ---
@@ -153,7 +153,7 @@ Marcar `[x]` ao concluir cada item.
 - [x] Aplicar manifests: `kubectl apply -f k8s/dev/`
 - [x] Aguardar pod: `kubectl get pods -n nossalista-dev -w`
 - [x] Verificar logs: `kubectl logs -f deployment/nossalista-dev -n nossalista-dev`
-- [x] Testar health: `curl http://nossalista.home/actuator/health` → `{"status":"UP"}`
+- [x] Testar health: `curl http://nossalista.home/livez` → `{"status":"UP"}`
 - [x] Testar SPA: `curl http://nossalista.home/` → HTML do React
 - [x] Testar rota React Router: `curl http://nossalista.home/listas` → mesmo HTML (não 404)
 - [x] Fazer push para `main` e verificar deploy automático via GitHub Actions
@@ -164,18 +164,18 @@ Marcar `[x]` ao concluir cada item.
 - [x] Verificar pod: `kubectl get pods -n nossalista -w`
 - [x] Testar prod via workflow_dispatch manual:
   - GitHub → Actions → "Deploy Prod" → Run workflow → confirm: `deploy`
-- [x] Testar: `curl https://nossalista.leoferolive.com.br/actuator/health`
+- [x] Testar: `curl https://nossalista.leoferolive.com.br/readyz`
 - [ ] Testar login com Google OAuth em ambos os ambientes
 
 ### 12.3 Verificação Final
 
 ```bash
 # Dev
-curl http://nossalista.home/actuator/health
-curl http://nossalista.home/actuator/health/readiness
+curl http://nossalista.home/livez
+curl http://nossalista.home/readyz
 
 # Prod
-curl https://nossalista.leoferolive.com.br/actuator/health
+curl https://nossalista.leoferolive.com.br/readyz
 
 # K8s status
 kubectl get pods -n nossalista-dev

@@ -78,13 +78,30 @@ arquitetural em `docs/DECISIONS.md` (D-013, D-019).
 | Dependência | De → Para | Mecanismo no pom | CVEs corrigidas | Status |
 |---|---|---|---|---|
 | `org.springframework:spring-framework` | gerido pelo Boot 4.0.6 → **7.0.8** | propriedade `<spring-framework.version>` | CVE-2026-41842, CVE-2026-41850, CVE-2026-41851 (CVSS 7.5, DoS recursos estáticos MVC/WebFlux) | **Resolvido em 2026-07-02** — override removido; Spring Boot 4.0.7 passou a gerir 7.0.8 nativamente pelo parent (D-019) |
-| `org.asynchttpclient:async-http-client` | 2.10.4 (transitivo de `web-push:5.1.1`) → **2.15.0** | `<dependencyManagement>` | CVE-2026-45300 (vazamento de Cookie em redirect cross-origin) | Pendente — remover quando `web-push` atualizar o transitivo |
+| `org.asynchttpclient:async-http-client` | 2.10.4 (transitivo de `web-push:5.1.1`) → **2.16.1** | `<dependencyManagement>` | CVE-2026-45300 (vazamento de Cookie em redirect cross-origin) | Pendente — remover quando `web-push` atualizar o transitivo |
 
-- `async-http-client-netty-utils` sobe para 2.15.0 automaticamente (dependência
+- `async-http-client-netty-utils` sobe junto automaticamente (dependência
   interna do próprio `async-http-client`) — não precisa de entrada extra.
 - Validação (2026-06-10): `dependency:tree` confirma `spring-core:7.0.8`, `spring-web:7.0.8`,
   `async-http-client:2.15.0` e `async-http-client-netty-utils:2.15.0`, sem
   resíduo asynchttpclient em 2.10.4. Suite de testes: 484 testes, 0 falhas.
+- **2026-09-09:** `async-http-client` atualizado para **2.16.1** (patch/minor, mesmo major
+  2.x) na rotina semanal de dependências — ver `docs/DECISIONS.md` D-013.
+- **2026-12-21:** `async-http-client` em **3.0.14** (já estava em 3.0.13), `tomcat.version` em
+  **11.0.29** e novos overrides `jackson-bom.version` **3.1.7** / `jackson-2-bom.version` **2.21.7**.
+  Remover os de Jackson ao subir para Spring Boot >= 4.1.2 e o do Tomcat ao subir para >= 4.1.4 —
+  ver `docs/DECISIONS.md` D-038.
+- **2026-12-28 (correção à condição acima):** rotina semanal de patch/minor subiu os overrides
+  para `tomcat.version` **11.0.30**, `jackson-bom.version` **3.3.1** e `jackson-2-bom.version`
+  **2.23.1** (`postgresql.version` 42.7.15, `bcprov-jdk18on` 1.87, `swagger.ui.version` 5.36.0,
+  `netty.version` 4.2.22.Final também patch/minor). O Spring Boot `>= 4.1.2` só gerencia Jackson
+  `3.1.8`/`2.21.8` — **abaixo** destes overrides agora — então "remover os overrides de Jackson
+  ao subir para >= 4.1.2" (condição original de 2026-12-21) causaria um downgrade. Nova condição:
+  remover os overrides de Jackson só quando o parent gerenciar versão **igual ou maior** que
+  3.3.1/2.23.1 (confirmar via `mvn dependency:tree` antes de remover, não assumir pela faixa de
+  versão do parent). `springdoc.version` permanece em **3.1.1**: 3.3.1 sobe `swagger-core` para
+  uma major transitiva que derruba `jsr310` e quebra a compilação de testes — fica junto da
+  decisão (ainda não tomada) de subir `spring-boot-starter-parent` para 4.2.x.
 
 ### Bump para Spring Boot 4.0.7 (registrado em 2026-07-02, ver D-019)
 

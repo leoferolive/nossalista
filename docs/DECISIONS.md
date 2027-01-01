@@ -103,7 +103,8 @@
   major do async-http-client.
 - **Nota de manutencao:** o override de `spring-framework.version` foi **removido em 2026-07-02**
   com o bump do parent para **Spring Boot 4.0.7** — ver D-019. O override de `async-http-client`
-  permanece ate `web-push` atualizar seu transitivo.
+  permanece ate `web-push` atualizar seu transitivo; atualizado de 2.15.0 para **2.16.1**
+  em 2026-09-09 (rotina semanal de dependencias, patch/minor dentro do mesmo major 2.x).
 
 ## D-014 Dimensionamento de startupProbe e rollout timeout para o boot lento no Pi ARM
 
@@ -1513,7 +1514,161 @@ adds concorrentes na mesma lista liam o mesmo `maxPosition` e gravavam `position
   em `scan-pr` (diff de PR). Achados novos, nao listados em `IgnoredVulns`, continuam
   bloqueando normalmente.
 
-## D-036 Identidade Google por subject, handoff atomico e revogacao por versao
+## D-036 ServiceMonitor ausente: dashboards Grafana sem dado desde a criacao; alertas e segundo dashboard versionados
+
+Auditoria de observabilidade encontrou dois problemas na stack de metricas do cluster
+compartilhado (`monitoring`, `kube-prometheus-stack`):
+
+1. **Causa raiz:** nunca existiu um `ServiceMonitor` apontando pro `Service` do nossalista.
+   `kubectl get servicemonitor -A` so listava `chat-api` e `nossoradar`; `up{namespace="nossalista"}`
+   no Prometheus retornava vazio. O dashboard MCP (`grafana-mcp-dashboard.json`, existente) e
+   6 dos 14 paineis do dashboard geral da aplicacao dependem de `/actuator/prometheus` via
+   Prometheus — todos mostravam "No data" desde que foram criados, apesar do endpoint
+   funcionar normalmente (testado com `curl` dentro do pod, HTTP 200).
+2. **Segundo dashboard sem fonte versionada:** alem do dashboard MCP (ja versionado em
+   `docs/observability/grafana-mcp-dashboard.json` + `k8s/monitoring/*-configmap.yaml`),
+   existe um segundo dashboard Grafana ("NossaLista — Aplicacao", uid `nossalista`) so com
+   ConfigMap aplicado manualmente no cluster (`kubectl apply` direto, sem `git`) — 14 paineis:
+   6 de infra via Prometheus e 8 de metricas de produto (usuarios, DAU/WAU, onboarding, listas
+   por tipo, itens, taxa de conclusao) via datasource Postgres somente-leitura dedicado
+   (`nossalista-pg`, provisionado em `homelab/helm/kps-values.yaml`, ligado ao banco de
+   producao `nossalista`). Risco real de perda se o cluster for reconstruido.
+
+- **Decisao:** `k8s/prod/servicemonitor.yaml` (novo) resolve a causa raiz — raspagem de
+  `/actuator/prometheus` a cada 30s, label `release: kps` exigido pelo
+  `serviceMonitorSelector` do Prometheus Operator. `k8s/prod/prometheusrule.yaml` (novo)
+  adiciona 5 alertas proporcionais ao porte do app (uso pessoal/familiar, 1 replica):
+  `NossaListaPodNotReady`, `NossaListaPodCrashLooping` (critical), `NossaListaPodRestarting`,
+  `NossaListaPodImagePullFailing`, `NossaListaHttp5xxRateHigh`/`NossaListaMcpErrorRateHigh`
+  (warning) — reaproveitando os mesmos thresholds ja usados visualmente nos dois dashboards
+  (5% erro HTTP, 20% erro MCP). Roteamento pro Telegram e generico por `severity` em
+  `homelab/helm/kps-values.yaml` — nenhuma mudanca la foi necessaria.
+- **Escopo:** so ambiente `prod` por decisao explicita (reduzir escopo do PR); `dev` fica sem
+  `ServiceMonitor`/alertas por enquanto — note que `k8s/dev/service.yaml` tambem nao tem
+  `name:` na porta do `Service`, entao isso e pre-requisito se/quando dev entrar no escopo
+  (o `ServiceMonitor` referencia porta do `Service` por nome, nao por numero).
+  `k8s/monitoring/nossalista-dashboard-configmap.yaml` (novo) versiona o segundo dashboard,
+  gerado a partir de `docs/observability/grafana-dashboard.json` com o mesmo mecanismo
+  self-documenting do dashboard MCP (comando de regeneracao no cabeçalho do YAML). Titulo
+  renomeado de `"nossalista"` para `"NossaLista — Aplicacao"` (uid mantido) para ficar
+  autoexplicativo ao lado de "NossaLista — Servidor MCP" na lista do Grafana.
+- **Correcao secundaria:** a variavel de template `tool` do dashboard MCP usava
+  `"current": {"value": "$__all"}` como string; o padrao do Grafana para variavel
+  `multi + includeAll` e um array (`["$__all"]`) — corrigido junto.
+- **Nao e bug do app:** o pod caiu (`exit 255`, `reason: Unknown`) nos exatos horarios em que
+  o host `elitedesk` rebootou (problema de PSU ja rastreado fora deste repo) — o alerta
+  `NossaListaPodRestarting` passa a capturar isso automaticamente, sem precisar de
+  investigacao manual a cada ocorrencia.
+
+## D-037 Erros do cliente detectados pelo Spring MVC retornam 4xx, nao 500
+
+- **Data:** 2026-12-21
+- **Contexto:** o alerta `NossaListaHttp5xxRateHigh` disparou por varreduras automaticas. O
+  catch-all `Exception.class` do `GlobalExceptionHandler` capturava tambem as excecoes do proprio
+  Spring MVC: `GET /.env` (`NoResourceFoundException`) e GET em rota so-POST
+  (`HttpRequestMethodNotSupportedException`) viravam 500 com stack trace em ERROR.
+- **Decisao:** `FrameworkExceptionHandler` (novo, precedencia sobre o catch-all) mapeia uma lista
+  **explicita** de tipos: recurso inexistente 404, metodo nao suportado 405 (com `Allow`), `Accept`
+  nao atendido 406, `Content-Type` nao suportado 415 e parametro de tipo invalido 400. Esses casos
+  sao logados em DEBUG, sem stack trace. JSON malformado ja era 400 (`McpOAuthExceptionHandler`).
+- **O que nao muda:** qualquer excecao fora da lista continua 500 logado em ERROR. O alerta segue
+  valendo para falhas reais.
+- **Alternativa descartada:** estender `ResponseEntityExceptionHandler` no `GlobalExceptionHandler`
+  — conflita com os `@ExceptionHandler` ja existentes para `MethodArgumentNotValidException` e
+  `MissingServletRequestParameterException` (mapeamento ambiguo impede o contexto de subir).
+- **Regressao:** `FrameworkExceptionStatusIntegrationTest`, em endpoints reais.
+
+## D-038 Bump minimo de dependencias vulneraveis (OSV: 89 → 4 achados)
+
+- **Data:** 2026-12-21
+- **Contexto:** o scan completo do OSV-Scanner em `main` (v0.0.108) reportava 89 achados em 28
+  pacotes, incluindo runtime: Tomcat 11.0.24 (ate 9.8), Jackson 3.1.5/2.21.5, axios 1.18.1,
+  react-router 7.18.3 e as transitivas `follow-redirects` e `websocket-driver`.
+- **Decisao:** subir apenas pacotes com achado, na menor linha patch/minor que corrige:
+  - **Backend:** `tomcat.version` 11.0.29, `jackson-bom.version` 3.1.7, `jackson-2-bom.version`
+    2.21.7 e `async-http-client` 3.0.14. O Jackson foi fixado por propriedade em vez de subir o
+    parent para nao arrastar Spring Framework, Security e Hibernate junto. **Remover os overrides**
+    de Jackson ao subir para Spring Boot >= 4.1.2 e o do Tomcat ao subir para >= 4.1.4.
+  - **Frontend:** axios 1.20.0, react-router-dom 7.18.5, vite 6.4.6, vitest 5.0.5 e transitivas
+    dentro dos ranges ja declarados. Nenhum `overrides` novo.
+- **Orcamento de bundle:** o axios 1.20.0, revertido em 4525a95 por exceder 550 KiB, cabe no limite
+  atual de 650 KiB sem altera-lo: maior chunk 592805 → 598172 bytes.
+- **O que fica pendente (4 achados, todos so de dev, sem supressao nova):** exigem major.
+  - `glob` 11 e `minimatch` 10: presos por `workbox-build` 7.4.1 (ultima versao), via
+    `vite-plugin-pwa`. ESLint e typescript-eslint tambem usam `minimatch` 10.
+  - `parse5` 7: preso por `jsdom` 26; depende do major do jsdom (PR #140).
+- **Supressoes:** as duas entradas de `osv-scanner.toml` ja nao casam com nenhum achado e podem ser
+  removidas em mudanca propria.
+
+## D-039 Actuator em porta de management e documentacao da API so em dev
+
+- **Data:** 2026-12-21
+- **Contexto:** o Ingress de prod roteia `/` inteiro para a 8080, entao `/actuator/prometheus`,
+  `/actuator/health`, `/actuator/info` e `/v3/api-docs` eram publicos.
+- **Decisao:**
+  1. `management.server.port: 8081` em todos os profiles. A 8080 deixa de ter `/actuator/**`
+     (404). O `Service` de prod ganha a porta `management`, usada so pelo `ServiceMonitor`.
+  2. Probes em `/livez` e `/readyz` na 8080 (`probes.add-additional-paths`), e nao na 8081:
+     continuam testando a porta que atende usuarios e continuam contando em
+     `http_server_requests`. Requisicoes a 8081 nao geram essa metrica.
+  3. springdoc desligado por padrao e ligado so em `application-dev.yml`. A versao do swagger-ui
+     passa a vir do `pom.xml`: o springdoc procurava a versao que ele empacota e a UI dava 404.
+  4. `spring.web.error.include-message: never` substitui `server.error.include-message: always`,
+     chave que o Spring Boot 4 ja ignorava. Torna explicito o comportamento que ja valia.
+- **Evidencia para o item 2:** em 24h, probes foram ~25,9 mil de ~30 mil requisicoes. Recalculando o alerta de
+  5xx com os 15 dias retidos no Prometheus, a condicao ficou verdadeira por 107 min hoje, 107 min
+  sem a propria coleta e 325 min sem as probes.
+- **Alternativa descartada:** bloquear `/actuator` no Traefik. Nao mexeria na coleta, mas deixa o
+  endpoint na porta publica atras de uma regra de caminho: qualquer Ingress novo sem a regra
+  reabre o acesso.
+- **Consequencias:** `/livez` e `/readyz` ficam publicos (so `{"status":"UP"}`). Durante o deploy a
+  coleta falha do `kubectl apply` ate o pod novo subir. Rollback para tag anterior a esta deve usar
+  `rollback-prod.yml`; `kubectl rollout undo` deixaria o `ServiceMonitor` apontando para a 8081.
+- **Regressao:** `ProductionEndpointExposureTest` (config real de prod),
+  `KubernetesManifestPortsTest` (portas dos manifestos) e `DevelopmentApiDocsTest`.
+
+## D-040 Requisicoes malformadas retornam 4xx e falha de e-mail gera alerta
+
+- **Data:** 2026-12-22
+- **Contexto:** depois da D-037 restavam dois 500 causados pelo cliente: parametro que o Tomcat nao
+  decodifica (`?token=%zz`) e POST `multipart/form-data` malformado. Em paralelo, a chave SMTP da
+  Brevo ficou desativada por dias (visto em 2026-12-18 e 2026-12-21) sem nenhum aviso.
+- **Decisao (4xx):** `InvalidParameterException` do Tomcat vira 400 no `FrameworkExceptionHandler`,
+  sem ecoar o valor recebido. Multipart foi desligado (`spring.servlet.multipart.enabled: false`),
+  pois o app nao recebe uploads: a requisicao segue a rota normal (404/405/415). Se um dia houver
+  upload, religar e tratar `MultipartException`.
+- **Decisao (e-mail):** `SmtpConnectionProbe` faz login no SMTP a cada 15 minutos, sem enviar nada, e
+  publica `nossalista_email_smtp_up`; `nossalista_email_send_total{outcome}` conta os envios. Alertas:
+  `NossaListaSmtpDown` (duas falhas seguidas) e `NossaListaEmailSendFailing` (qualquer falha).
+- **Alternativa descartada:** alertar so por falha de envio. Com pouco uso, a chave desativada
+  passaria despercebida ate alguem pedir um e-mail.
+- **Limite:** nenhum dos dois detecta e-mail aceito pela Brevo e nao entregue (spam, bounce).
+- **Regressao:** `MalformedRequestStatusIntegrationTest`, `SmtpConnectionProbeTest`,
+  `SmtpEmailServiceTest` e `ProductionEndpointExposureTest` (series presentes na coleta).
+
+## D-041 Correção da condição de remoção dos overrides de Jackson/Tomcat (D-038)
+
+- **Data:** 2026-12-28
+- **Contexto:** a rotina semanal de dependências subiu os overrides patch/minor criados pela D-038
+  — `tomcat.version` 11.0.29→11.0.30, `jackson-bom.version` 3.1.7→3.3.1, `jackson-2-bom.version`
+  2.21.7→2.23.1 (além de `postgresql.version`, `bcprov-jdk18on`, `swagger.ui.version` e
+  `netty.version`, todos patch/minor independentes). A condição de remoção registrada na D-038
+  ("remover os overrides de Jackson ao subir para Spring Boot >= 4.1.2") ficou desatualizada: o
+  Spring Boot 4.1.2 só gerencia Jackson 3.1.8/2.21.8, **abaixo** dos overrides atuais — segui-la
+  hoje causaria um downgrade de segurança, não uma remoção neutra.
+- **Decisao:** substituir a condição por uma checagem direta: remover os overrides de Jackson só
+  quando `mvn dependency:tree` confirmar que o parent já gerencia versão igual ou maior que
+  3.3.1/2.23.1 (o mesmo vale, por extensão, para o override de Tomcat e sua condição original
+  ">= 4.1.4" — confirmar pela árvore de dependências, não pela faixa de versão do parent).
+- **Não aplicado nesta rotina:** `springdoc.version` permanece em 3.1.1 (3.3.1 sobe `swagger-core`
+  para uma major transitiva que derruba `jsr310` e quebra a compilação de testes),
+  `spring-boot-starter-parent` 4.1.1→4.2.1 e `spring-ai-bom` 2.0.1→2.1.1 (trens de feature
+  deliberadamente deixados para decisão humana dedicada) e `flyway` 11.x→13.x (já pinado pela
+  D-038 original).
+- **Ver também:** `docs/quality-gate-debt.md` (entrada "2026-12-28") e PR
+  `chore/deps-upgrade-2026-12-28`.
+
+## D-042 Identidade Google por subject, handoff atomico e revogacao por versao
 
 - **Identidade:** o Google e tratado como OIDC; a chave da identidade local e
   `(provider=GOOGLE, issuer=https://accounts.google.com, subject=sub)`, nunca o e-mail.

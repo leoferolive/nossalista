@@ -29,7 +29,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -131,7 +131,7 @@ jobs:
 
       - name: Upload frontend coverage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-coverage
           path: frontend/coverage
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload frontend e2e artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-e2e-artifacts
           path: |
@@ -300,7 +300,7 @@ jobs:
 
       - name: Upload backend JaCoCo report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-jacoco-report
           path: |
@@ -332,7 +332,7 @@ jobs:
       - name: JUnit test report
         if: always() && github.event_name == 'pull_request'
         continue-on-error: true
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
           name: Backend Tests
           path: backend/target/surefire-reports/*.xml
@@ -341,7 +341,7 @@ jobs:
       - name: Diff coverage comment
         if: always() && github.event_name == 'pull_request' && hashFiles('backend/target/diff-cover.md') != ''
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           header: backend-diff-coverage
           path: backend/target/diff-cover.md
@@ -356,13 +356,13 @@ jobs:
           java -jar "$APP_JAR" --spring.profiles.active=ci > /tmp/backend-smoke.log 2>&1 &
           APP_PID=$!
           for i in {1..120}; do
-            if curl -fsS http://127.0.0.1:8080/actuator/health > /dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8081/actuator/health > /dev/null 2>&1; then
               echo "Health check passed after ${i}s"
               break
             fi
             sleep 1
           done
-          if ! curl -fsS http://127.0.0.1:8080/actuator/health > /dev/null 2>&1; then
+          if ! curl -fsS http://127.0.0.1:8081/actuator/health > /dev/null 2>&1; then
             echo "::error::Backend failed to start within 120s"
             echo "--- Smoke log: key events ---"
             grep -E "Started|ERROR|WARN|Exception|FAILED|Tomcat|template" /tmp/backend-smoke.log | tail -30 || true

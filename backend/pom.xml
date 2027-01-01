@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.0</version>
+        <version>4.1.1</version>
         <relativePath/>
     </parent>
 
@@ -21,28 +21,43 @@
     <properties>
         <java.version>25</java.version>
         <jjwt.version>0.13.0</jjwt.version>
-        <jacoco.version>0.8.14</jacoco.version>
+        <jacoco.version>0.8.15</jacoco.version>
         <maven.checkstyle.version>3.6.0</maven.checkstyle.version>
         <maven.pmd.version>3.28.0</maven.pmd.version>
-        <spotbugs.maven.plugin.version>4.9.8.1</spotbugs.maven.plugin.version>
-        <springdoc.version>3.1.0</springdoc.version>
-        <!-- swagger-ui 5.32.11 bundles DOMPurify 3.4.0 (>= 3.2.7), corrige CVE-2026-41238/41239/41240 -->
-        <swagger.ui.version>5.32.11</swagger.ui.version>
+        <spotbugs.maven.plugin.version>4.10.4.1</spotbugs.maven.plugin.version>
+        <!-- NAO subir para 3.3.1: springdoc 3.3.1 sobe swagger-core-jakarta para o
+             swagger-core 3.0.0 (major transitivo), que derruba o modulo jsr310 e quebra
+             a compilacao de testes (com.fasterxml.jackson.datatype.jsr310 ausente em
+             WebSocketMessageTest). Fica junto da decisao de subir o parent (Boot 4.2.x,
+             que e o pai do springdoc 3.3.1). -->
+        <springdoc.version>3.1.1</springdoc.version>
+        <!-- swagger-ui >= 5.32.13 bundles DOMPurify 3.4.13 (>= 3.2.7), corrige CVE-2026-41238/41239/41240 -->
+        <swagger.ui.version>5.36.0</swagger.ui.version>
         <!-- Override de versões para CVEs além do que o BOM do Spring Boot gerencia -->
-        <postgresql.version>42.7.13</postgresql.version>
-        <!-- 11.0.23 corrige CVE-2026-55276/53434 (9.1) e CVE-2026-53404 (7.3), presentes em 11.0.22 -->
-        <tomcat.version>11.0.23</tomcat.version>
-        <netty.version>4.2.15.Final</netty.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <!-- 11.0.30: corrige CVE-2026-65905/65637 (9.8), CVE-2026-65182/68525/118028 (9.1),
+             presentes ate 11.0.24 (118028 ate 11.0.27). Remover quando o parent gerenciar
+             versao igual ou maior. Ver D-038 em docs/DECISIONS.md. -->
+        <tomcat.version>11.0.30</tomcat.version>
+        <!-- Jackson 3.x (app) e 2.x (jjwt, springdoc e codigo legado): override acima do BOM
+             do Spring Boot 4.1.1 (3.1.5/2.21.5) por GHSA-7hhh/p6pp/cxp5/wv8q/q4xh/gx83/wjgm,
+             atualizado para a ultima patch/minor disponivel (2026-12-28). Ja nao e "a versao
+             que o Boot 4.1.2 gerencia" (essa seria 3.1.8/2.21.8) — validado com
+             springdoc.version=3.1.1 (compila e os testes rodam). Remover ao subir o parent
+             e adotar o que o novo BOM ja gerenciar. Ver D-038. -->
+        <jackson-bom.version>3.3.1</jackson-bom.version>
+        <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
+        <netty.version>4.2.22.Final</netty.version>
         <!-- spring-boot-starter-parent 4.1.0 sobe o BOM do Flyway para 12.4.0 (major).
-             Pinado em 11.14.1 (versão já em uso) para manter este bump patch/minor-only;
+             Pinado em 11.20.3 (topo do major 11 já em uso) para manter este bump patch/minor-only;
              a migração para Flyway 12/13 é uma decisão separada, deliberada e testada. -->
-        <flyway.version>11.14.1</flyway.version>
+        <flyway.version>11.20.3</flyway.version>
         <checkstyle.config.file>checkstyle/checkstyle.xml</checkstyle.config.file>
         <checkstyle.failsOnError>true</checkstyle.failsOnError>
         <testGroups/>
         <!-- Spring AI 2.0.0 GA (2026-06-12) é o primeiro trem estável desenhado para
              Spring Boot 4.0/4.1 — ver D-020 em docs/DECISIONS.md. -->
-        <spring-ai.version>2.0.0</spring-ai.version>
+        <spring-ai.version>2.0.1</spring-ai.version>
     </properties>
 
     <dependencyManagement>
@@ -63,16 +78,16 @@
             <dependency>
                 <groupId>org.bitbucket.b_c</groupId>
                 <artifactId>jose4j</artifactId>
-                <version>0.9.6</version>
+                <version>0.9.7</version>
             </dependency>
-            <!-- Override transitive async-http-client de web-push:5.1.1 (vinha em 2.10.4)
-                 para 2.15.0 e corrigir CVE-2026-45300 (vazamento de Cookie em redirect
-                 cross-origin). Mesmo major 2.x, compatível. O async-http-client-netty-utils
-                 acompanha como dependência interna do próprio async-http-client. -->
+            <!-- Override transitive async-http-client de web-push:5.1.1 (vinha em 2.10.4).
+                 3.0.14 corrige CVE-2026-107226/107227/107228/107230, alem da CVE-2026-45300
+                 que motivou o override original. So PushAsyncService (web-push) usa esta lib;
+                 o app usa PushService, que envia via Apache HttpAsyncClient. Ver D-038. -->
             <dependency>
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
-                <version>2.15.0</version>
+                <version>3.0.14</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -214,10 +229,10 @@
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
-            <!-- 1.85: corrige GHSA-574f-3g2m-x479 (Critical, CVSS 9.3) e
+            <!-- 1.85.x: corrige GHSA-574f-3g2m-x479 (Critical, CVSS 9.3) e
                  GHSA-c3fc-8qff-9hwx (Medium). Pinado direto para sobrescrever o
                  transitivo do web-push. Ver PR de bump de seguranca (OSV-Scanner). -->
-            <version>1.85</version>
+            <version>1.87</version>
         </dependency>
 
         <!-- SpringDoc OpenAPI (Swagger) -->
@@ -249,7 +264,7 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
-            <version>1.4.2</version>
+            <version>1.5.1</version>
             <scope>test</scope>
         </dependency>
 
@@ -488,7 +503,7 @@
             <plugin>
                 <groupId>org.pitest</groupId>
                 <artifactId>pitest-maven</artifactId>
-                <version>1.25.5</version>
+                <version>1.30.0</version>
                 <dependencies>
                     <dependency>
                         <groupId>org.pitest</groupId>

@@ -137,7 +137,7 @@ curl -sSI http://nossalista.leoferolive.com.br/api/auth/google
 curl -I https://nossalista.leoferolive.com.br/
 # Esperado: HTTP/2 200 (ou 302 para login)
 
-curl https://nossalista.leoferolive.com.br/actuator/health
+curl https://nossalista.leoferolive.com.br/readyz
 # Esperado: {"status":"UP"}
 
 # Verificar que o inicio Google preserva HTTPS com Location relativo

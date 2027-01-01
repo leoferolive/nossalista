@@ -76,15 +76,30 @@ spring:
   thymeleaf:
     check-template-location: true
 
+  servlet:
+    multipart:
+      # O app não recebe uploads. Ligado, qualquer POST multipart malformado virava 500 (D-040).
+      enabled: false
+
+  web:
+    error:
+      # Mensagens de exceção não vão para a resposta de /error. Substitui
+      # `server.error.*`, chave que o Spring Boot 4 deixou de ler. Não afeta os
+      # ProblemDetail do GlobalExceptionHandler.
+      include-message: never
 
 cors:
   allowed-origins: https://nossalista.leoferolive.com.br
 
 server:
   port: 8080
-  error:
-    include-message: always
-    include-binding-errors: always
+
+# Documentação da API desligada por padrão: só o profile dev a publica (D-039).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 jwt:
   # Sem default: JWT_SECRET é obrigatório. A aplicação falha na inicialização
@@ -178,6 +193,10 @@ app:
     build-time: ${APP_BUILD_TIME:unknown}
 
 management:
+  server:
+    # Porta própria, fora do Ingress: /actuator/** não existe na 8080. Manter igual
+    # ao targetPort `management` de k8s/prod/service.yaml (D-039).
+    port: 8081
   endpoints:
     web:
       exposure:
@@ -185,6 +204,10 @@ management:
   endpoint:
     health:
       show-details: when-authorized
+      probes:
+        # /livez e /readyz na 8080: as probes testam a porta que atende usuários e
+        # continuam no denominador do alerta NossaListaHttp5xxRateHigh.
+        add-additional-paths: true
     prometheus:
       enabled: true
   prometheus:
@@ -194,6 +217,17 @@ management:
   metrics:
     tags:
       application: nossalista
+    distribution:
+      # Sem isso, http.server.requests so publica _count/_sum: os buckets
+      # _bucket (exigidos por histogram_quantile no painel de latencia p95 do
+      # dashboard "NossaLista — Aplicacao") nunca existem, mesmo com o
+      # ServiceMonitor raspando normalmente. O timer MCP ja habilita isso
+      # explicitamente no codigo (McpToolMetrics); aqui e o equivalente pro
+      # timer HTTP padrao do Spring Boot Actuator.
+      percentiles-histogram:
+        http:
+          server:
+            requests: true
 
 logging:
   level:
