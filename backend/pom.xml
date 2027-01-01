@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.3</version>
         <relativePath/>
     </parent>
 
@@ -40,7 +40,7 @@
              versao igual ou maior. Ver D-038 em docs/DECISIONS.md. -->
         <tomcat.version>11.0.30</tomcat.version>
         <!-- Jackson 3.x (app) e 2.x (jjwt, springdoc e codigo legado): override acima do BOM
-             do Spring Boot 4.1.1 (3.1.5/2.21.5) por GHSA-7hhh/p6pp/cxp5/wv8q/q4xh/gx83/wjgm,
+             do Spring Boot 4.1.3 (3.1.8/2.21.8) por GHSA-7hhh/p6pp/cxp5/wv8q/q4xh/gx83/wjgm,
              atualizado para a ultima patch/minor disponivel (2026-12-28). Ja nao e "a versao
              que o Boot 4.1.2 gerencia" (essa seria 3.1.8/2.21.8) — validado com
              springdoc.version=3.1.1 (compila e os testes rodam). Remover ao subir o parent
@@ -87,7 +87,7 @@
             <dependency>
                 <groupId>org.asynchttpclient</groupId>
                 <artifactId>async-http-client</artifactId>
-                <version>3.0.14</version>
+                <version>3.0.15</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

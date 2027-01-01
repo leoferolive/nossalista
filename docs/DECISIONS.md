@@ -1457,6 +1457,7 @@ adds concorrentes na mesma lista liam o mesmo `maxPosition` e gravavam `position
 - **Follow-up registrado:** o backoff refaz a tentativa inteira (nao so o calculo de
   position) — aceitavel dado que colisoes sao raras; revisar so se houver altissima
   concorrencia.
+
 ## D-033 Sessao web em cookie HttpOnly, CSRF e HTTPS na borda
 
 - **Decisao:** a sessao web usa `__Host-nl_session` em producao (`Path=/`, sem `Domain`, `Secure`, `HttpOnly`, `SameSite=Lax`, 7 dias). Dev/teste usam nome sem prefixo e `Secure=false` somente para HTTP local. O profile `prod` falha ao iniciar fora dessa configuracao.
@@ -1668,6 +1669,26 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
 - **Ver também:** `docs/quality-gate-debt.md` (entrada "2026-12-28") e PR
   `chore/deps-upgrade-2026-12-28`.
 
+## D-042 Spring Boot 4.1.3 corrige CVE-2026-59414 e CVE-2026-59273
+
+- **Data:** 2027-01-01
+- **Contexto:** o OSV-Scanner em `main` (run 52402192818) acusa `spring-boot-security` 4.1.1
+  (CVE-2026-59414, 9.1) e `spring-security-web` 7.1.1 (CVE-2026-59273, 6.6), ambos transitivos e
+  geridos pelo parent.
+- **Decisao:** subir `spring-boot-starter-parent` 4.1.1→4.1.3, a menor versao que corrige os dois
+  (traz Spring Security 7.1.3). Sobrescrever so `spring-boot-security` misturaria modulos do Boot
+  de versoes diferentes. Permanece na linha 4.1.x: a ida para 4.2.x segue pendente (D-041).
+- **Overrides mantidos:** Jackson, Tomcat, Netty e PostgreSQL do `pom.xml` continuam acima do que o
+  Boot 4.1.3 gerencia (3.1.8/2.21.8, 11.0.27, 4.2.20 e 42.7.14), conforme a regra da D-041.
+- **Exposicao:** o app nao usa `EndpointRequest`, `PathRequest` nem `ELRequestMatcher`; o bump e
+  preventivo.
+- **O que fica pendente:**
+  - `jjwt-impl` 0.13.0 (CVE-2026-142242, 8.2): sem versao corrigida. Os parsers de `JwtService` e
+    `McpOAuthJwtService` so configuram `verifyWith`, entao um JWE e recusado antes da
+    descompressao. Nao configurar `decryptWith` nem `keyLocator` enquanto nao houver correcao.
+    Suprimido em `osv-scanner.toml` ate 2027-04-01, para que um achado novo volte a se destacar.
+  - `glob`, `minimatch` e `parse5`: so de dev, exigem major (ver D-038).
+
 ## D-043 Identidade Google por subject, handoff atomico e revogacao por versao
 
 - **Identidade:** o Google e tratado como OIDC; a chave da identidade local e
@@ -1698,3 +1719,18 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   (no maximo 180s apos a rotacao). Producao usa `__Host-nl_oauth2_request`,
   dev/teste usam `nl_oauth2_request`.
   Headers defensivos e `no-store` sao aplicados aos endpoints auth/OAuth.
+
+## D-044 Majors do frontend (vite 8, plugin-react 6, jsdom 30) e override de `glob`
+
+- **Data:** 2027-01-01
+- **Contexto:** a D-038 deixou pendentes os achados de dev em `parse5`, `glob` e `minimatch`, que
+  exigiam major. Os PRs #137, #139 e #140 propunham os majors em separado e tinham conflitos.
+- **Decisao:**
+  - subir `vite` e `@vitejs/plugin-react` juntos: o plugin-react 6 exige vite 8, e o 4 aceita vite so
+    ate a 7;
+  - subir `jsdom` para 30, que traz `parse5` 8.1.1 e corrige a CVE-2026-133245;
+  - forcar `glob` ^15.0.14 so dentro de `workbox-build`, via `overrides`. Isso tambem tira o
+    `minimatch` 10 da arvore.
+- **Risco aceito:** `workbox-build` 7.4.1 declara `glob` ^11.0.1, entao a 15 fica fora da faixa
+  suportada. O `glob` so roda no build, para montar o precache do service worker.
+- **Remover o override** quando o `workbox-build` declarar `glob` >= 15.0.14.
