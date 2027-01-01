@@ -57,7 +57,7 @@
         <testGroups/>
         <!-- Spring AI 2.0.0 GA (2026-06-12) é o primeiro trem estável desenhado para
              Spring Boot 4.0/4.1 — ver D-020 em docs/DECISIONS.md. -->
-        <spring-ai.version>2.0.1</spring-ai.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
     </properties>
 
     <dependencyManagement>
