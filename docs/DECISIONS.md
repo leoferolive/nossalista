@@ -1667,3 +1667,18 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
   D-038 original).
 - **Ver também:** `docs/quality-gate-debt.md` (entrada "2026-12-28") e PR
   `chore/deps-upgrade-2026-12-28`.
+
+## D-044 Majors do frontend (vite 8, plugin-react 6, jsdom 30) e override de `glob`
+
+- **Data:** 2027-01-01
+- **Contexto:** a D-038 deixou pendentes os achados de dev em `parse5`, `glob` e `minimatch`, que
+  exigiam major. Os PRs #137, #139 e #140 propunham os majors em separado e tinham conflitos.
+- **Decisao:**
+  - subir `vite` e `@vitejs/plugin-react` juntos: o plugin-react 6 exige vite 8, e o 4 aceita vite so
+    ate a 7;
+  - subir `jsdom` para 30, que traz `parse5` 8.1.1 e corrige a CVE-2026-133245;
+  - forcar `glob` ^15.0.14 so dentro de `workbox-build`, via `overrides`. Isso tambem tira o
+    `minimatch` 10 da arvore.
+- **Risco aceito:** `workbox-build` 7.4.1 declara `glob` ^11.0.1, entao a 15 fica fora da faixa
+  suportada. O `glob` so roda no build, para montar o precache do service worker.
+- **Remover o override** quando o `workbox-build` declarar `glob` >= 15.0.14.
