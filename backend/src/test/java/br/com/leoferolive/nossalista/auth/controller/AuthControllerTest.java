@@ -711,6 +711,23 @@ class AuthControllerTest {
     }
 
     @Test
+    void logoutShouldRevokeCopiedSessionToken() throws Exception {
+        User user = userForPasswordReset("logout-revoke@example.com", "logoutrevoke");
+        userRepository.flush();
+        String token = jwtService.generateToken(user);
+        Cookie session = new Cookie("nl_session", token);
+
+        secureMockMvc.perform(get("/api/lists").cookie(session)).andExpect(status().isOk());
+
+        secureMockMvc.perform(post("/api/auth/logout")
+                .cookie(session, new Cookie("XSRF-TOKEN", "logout-csrf"))
+                .header("X-XSRF-TOKEN", "logout-csrf"))
+            .andExpect(status().isNoContent());
+
+        secureMockMvc.perform(get("/api/lists").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void shouldRedirectGoogleLoginUsingRelativeLocation() throws Exception {
         mockMvc.perform(get("/api/auth/google"))
             .andExpect(status().isFound())

@@ -8,6 +8,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import java.time.Clock;
@@ -23,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DisplayName("CookieOAuth2AuthorizationRequestRepository")
 class CookieOAuth2AuthorizationRequestRepositoryTest {
+
+    private static final String SIGNING_KEY = "lifetime-oauth2-request-signing-key-minimum-32-bytes";
 
     private final CookieOAuth2AuthorizationRequestRepository repo =
         new CookieOAuth2AuthorizationRequestRepository();
@@ -207,6 +214,109 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         assertInvalidRetirementDeadline("", rotationStartedAt);
         assertInvalidRetirementDeadline("not-a-date", rotationStartedAt);
         assertInvalidRetirementDeadline("2026-09-19T00:03:00+00:00", rotationStartedAt);
+    }
+
+    @Test
+    @DisplayName("salvar null limpa o cookie")
+    void savingNullClearsCookie() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        repo.saveAuthorizationRequest(null, new MockHttpServletRequest(), response);
+
+        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
+    }
+
+    @Test
+    @DisplayName("remover sem cookie não devolve request nem escreve Set-Cookie")
+    void removingWithoutCookieDoesNothing() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(repo.removeAuthorizationRequest(new MockHttpServletRequest(), response)).isNull();
+        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).isNull();
+    }
+
+    @Test
+    @DisplayName("request que não cabe no cookie é recusado ao salvar")
+    void oversizedRequestIsRejectedOnSave() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> repo.saveAuthorizationRequest(
+            sample("s".repeat(5000)), new MockHttpServletRequest(), response))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("excede o limite");
+        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).isNull();
+    }
+
+    @Test
+    @DisplayName("cookie nulo, em branco, grande demais ou sem base64 válido é ignorado")
+    void malformedCookieValuesAreIgnored() {
+        assertThat(load(repo, null)).isNull();
+        assertThat(load(repo, "   ")).isNull();
+        assertThat(load(repo, "a".repeat(4097))).isNull();
+        assertThat(load(repo, "$$$.$$$")).isNull();
+    }
+
+    @Test
+    @DisplayName("conteúdo inválido é recusado mesmo com assinatura correta")
+    void signedButInvalidPayloadIsRejected() {
+        Instant now = Instant.parse("2027-01-01T12:00:00Z");
+        CookieOAuth2AuthorizationRequestRepository fixed = repositoryWithKey("", SIGNING_KEY,
+            Clock.fixed(now, ZoneOffset.UTC));
+        long iat = now.getEpochSecond();
+
+        assertThat(load(fixed, signed("isto não é json"))).isNull();
+        assertThat(load(fixed, signed("{}"))).isNull();
+        assertThat(load(fixed, signed(lifetime(iat, iat + 180) + "}"))).isNull();
+        assertThat(load(fixed, signed(lifetime(iat, iat + 180) + ",\"request\":null}"))).isNull();
+        assertThat(load(fixed, signed(lifetime(iat, iat + 180) + ",\"request\":{\"x\":1}}"))).isNull();
+    }
+
+    @Test
+    @DisplayName("request expirado, emitido no futuro ou com validade acima de 180s é recusado")
+    void requestOutsideLifetimeIsRejected() {
+        Instant now = Instant.parse("2027-01-01T12:00:00Z");
+        CookieOAuth2AuthorizationRequestRepository issuer = repositoryWithKey("", SIGNING_KEY,
+            Clock.fixed(now, ZoneOffset.UTC));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        issuer.saveAuthorizationRequest(sample("lifetime"), new MockHttpServletRequest(), response);
+        String cookie = cookieValueFrom(response);
+
+        assertThat(load(at(now.plusSeconds(179)), cookie).getState()).isEqualTo("lifetime");
+        assertThat(load(at(now.plusSeconds(180)), cookie)).isNull();
+        assertThat(load(at(now.minusSeconds(1)), cookie)).isNull();
+
+        String payload = new String(Base64.getUrlDecoder().decode(cookie.split("\\.")[0]), StandardCharsets.UTF_8);
+        String validity = "\"exp\":" + (now.getEpochSecond() + 180);
+        assertThat(payload).contains(validity);
+        String extended = payload.replace(validity, "\"exp\":" + (now.getEpochSecond() + 181));
+        assertThat(load(issuer, signed(payload)).getState()).isEqualTo("lifetime");
+        assertThat(load(issuer, signed(extended))).isNull();
+    }
+
+    private CookieOAuth2AuthorizationRequestRepository at(Instant instant) {
+        return repositoryWithKey("", SIGNING_KEY, Clock.fixed(instant, ZoneOffset.UTC));
+    }
+
+    private OAuth2AuthorizationRequest load(CookieOAuth2AuthorizationRequestRepository repository, String value) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setCookies(new Cookie("outro", "x"),
+            new Cookie(CookieOAuth2AuthorizationRequestRepository.COOKIE_NAME, value));
+        return repository.loadAuthorizationRequest(request);
+    }
+
+    private static String lifetime(long issuedAt, long expiresAt) {
+        return "{\"iat\":" + issuedAt + ",\"exp\":" + expiresAt;
+    }
+
+    private static String signed(String payload) {
+        try {
+            byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(SIGNING_KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+            return encoder.encodeToString(bytes) + "." + encoder.encodeToString(mac.doFinal(bytes));
+        } catch (GeneralSecurityException exception) {
+            throw new AssertionError(exception);
+        }
     }
 
     private CookieOAuth2AuthorizationRequestRepository repository(String profile, String previous, Clock clock) {
