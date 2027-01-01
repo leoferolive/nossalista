@@ -22,6 +22,8 @@ import java.util.UUID;
 @Service
 public class JwtService {
 
+    public static final String SESSION_VERSION_CLAIM = "sv";
+
     /**
      * Tamanho mínimo da chave em bytes exigido pelo HMAC-SHA256 (HS256).
      * RFC 7518 (seção 3.2) exige que a chave tenha pelo menos o tamanho do
@@ -99,6 +101,7 @@ public class JwtService {
             .subject(user.getId().toString())
             .claim("email", user.getEmail())
             .claim("username", user.getUsername())
+            .claim(SESSION_VERSION_CLAIM, user.getSessionVersion())
             .issuedAt(now)
             .expiration(expiryDate)
             .signWith(getSigningKey())
@@ -137,6 +140,21 @@ public class JwtService {
             .getPayload()
             .getSubject();
         return UUID.fromString(subject);
+    }
+
+    /**
+     * Extrai a versão de sessão emitida no token.
+     *
+     * @param token token JWT
+     * @return versão de sessão, ou {@code null} para tokens legados sem claim
+     */
+    public Integer extractSessionVersion(String token) {
+        return Jwts.parser()
+            .verifyWith(getSigningKey())
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .get(SESSION_VERSION_CLAIM, Integer.class);
     }
 
     /**

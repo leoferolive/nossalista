@@ -32,6 +32,7 @@ import java.lang.annotation.Target;
     "spring.datasource.password=",
     "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
     "jwt.secret=test-secret-key-minimum-32-characters-for-hmac-sha256-algorithm",
+    "app.auth.oauth2-request-cookie.signing-key=test-oauth2-request-signing-key-minimum-32-bytes",
     "app.mcp-oauth.signing-key=test-mcp-oauth-signing-key-minimum-32-bytes-for-hmac-testing"
 })
 @ActiveProfiles("prod")

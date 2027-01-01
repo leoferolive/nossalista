@@ -1457,6 +1457,7 @@ adds concorrentes na mesma lista liam o mesmo `maxPosition` e gravavam `position
 - **Follow-up registrado:** o backoff refaz a tentativa inteira (nao so o calculo de
   position) — aceitavel dado que colisoes sao raras; revisar so se houver altissima
   concorrencia.
+
 ## D-033 Sessao web em cookie HttpOnly, CSRF e HTTPS na borda
 
 - **Decisao:** a sessao web usa `__Host-nl_session` em producao (`Path=/`, sem `Domain`, `Secure`, `HttpOnly`, `SameSite=Lax`, 7 dias). Dev/teste usam nome sem prefixo e `Secure=false` somente para HTTP local. O profile `prod` falha ao iniciar fora dessa configuracao.
@@ -1687,6 +1688,37 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
     descompressao. Nao configurar `decryptWith` nem `keyLocator` enquanto nao houver correcao.
     Suprimido em `osv-scanner.toml` ate 2027-04-01, para que um achado novo volte a se destacar.
   - `glob`, `minimatch` e `parse5`: so de dev, exigem major (ver D-038).
+
+## D-043 Identidade Google por subject, handoff atomico e revogacao por versao
+
+- **Identidade:** o Google e tratado como OIDC; a chave da identidade local e
+  `(provider=GOOGLE, issuer=https://accounts.google.com, subject=sub)`, nunca o e-mail.
+  O callback exige `sub` e `email_verified=true`. A tabela `user_auth_identities`
+  permite vinculo estavel e impede associacao automatica de uma conta EMAIL por e-mail.
+  Contas GOOGLE antigas sem subject podem ser migradas uma vez por e-mail verificado
+  ate `GOOGLE_LEGACY_BINDING_DEADLINE` (default **2027-04-01T03:00:00Z**); depois disso, a
+  recuperacao usa magic link/suporte. O prazo e de 90 dias e deve ser ajustado para a data
+  do deploy + 90 dias. E um instante absoluto, e nao uma duracao a partir do startup, para
+  que um restart nao reabra a janela; valor invalido impede o startup. Substitui o prazo
+  fixo original (2026-12-18), que venceu antes do deploy.
+- **Recusa do Google:** vinculo e emissao do handoff compartilham uma transacao em
+  `GoogleLoginHandoffService`; o handler captura a recusa fora dela e redireciona para a
+  tela de erro, sem gravar estado parcial.
+- **Handoff:** o code do redirect Google continua opaco. Durante o rollout V19, novas
+  linhas dual-write SHA-256(code), `user_id`, expiracao e `consumed_at`, alem de
+  `code`/JWT legado assinado com o `sv` atual para que pods pre-V19 possam concluir a
+  troca. O consumo novo usa update condicional atomico; somente uma requisicao nova pode
+  reivindicar o code. Ao consumir uma linha realmente legada, o pod novo resolve o
+  usuario e assina um JWT atual, sem devolver o JWT armazenado. Remover o dual-write e os
+  campos legados somente depois que nenhum pod pre-V19 existir por mais de 60 segundos.
+- **Sessao:** JWTs web carregam `sv`, comparado diretamente com `users.session_version`.
+  Logout e reset de senha incrementam a versao e invalidam todas as sessoes web; PATs
+  e tokens OAuth do MCP permanecem independentes.
+- **Cookie OAuth:** `OAUTH2_REQUEST_SIGNING_KEY` assina um envelope HMAC de 180s;
+  uma chave anterior exige prazo UTC ISO-8601 explicito e so e aceita antes dele
+  (no maximo 180s apos a rotacao). Producao usa `__Host-nl_oauth2_request`,
+  dev/teste usam `nl_oauth2_request`.
+  Headers defensivos e `no-store` sao aplicados aos endpoints auth/OAuth.
 
 ## D-044 Majors do frontend (vite 8, plugin-react 6, jsdom 30) e override de `glob`
 
