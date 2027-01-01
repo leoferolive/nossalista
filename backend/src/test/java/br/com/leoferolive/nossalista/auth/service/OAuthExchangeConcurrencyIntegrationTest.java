@@ -4,6 +4,7 @@ import br.com.leoferolive.nossalista.auth.domain.OAuthAuthorizationCode;
 import br.com.leoferolive.nossalista.auth.exception.InvalidOAuthCodeException;
 import br.com.leoferolive.nossalista.auth.repository.OAuthAuthorizationCodeRepository;
 import br.com.leoferolive.nossalista.user.domain.AuthProvider;
+import br.com.leoferolive.nossalista.user.repository.UserRepository;
 import br.com.leoferolive.nossalista.user.service.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,18 +45,29 @@ class OAuthExchangeConcurrencyIntegrationTest {
     @Autowired
     private UserService userService;
 
-    private ExecutorService executor;
+    @Autowired
+    private UserRepository userRepository;
 
+    private ExecutorService executor;
+    private UUID createdUserId;
+
+    /** As transações são reais e o H2 é compartilhado: sem limpeza, a linha vaza para outros testes. */
     @AfterEach
-    void stopExecutor() {
+    void cleanUp() throws InterruptedException {
         if (executor != null) {
             executor.shutdownNow();
+            executor.awaitTermination(10, TimeUnit.SECONDS);
+        }
+        codeRepository.deleteAll();
+        if (createdUserId != null) {
+            userRepository.deleteById(createdUserId);
         }
     }
 
     @Test
     void exactlyOneConcurrentRedemptionSucceeds() throws Exception {
         UUID userId = createUser();
+        createdUserId = userId;
         String code = codeStore.issue(userId);
         executor = Executors.newFixedThreadPool(REDEEMERS);
         CountDownLatch ready = new CountDownLatch(REDEEMERS);
