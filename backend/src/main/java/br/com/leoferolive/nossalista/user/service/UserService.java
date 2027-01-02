@@ -188,10 +188,17 @@ public class UserService {
      */
     @Transactional
     public void updatePassword(UUID userId, String encodedPassword) {
-        User user = findById(userId)
-            .orElseThrow(() -> new UserNotFoundException("Usuário não encontrado: " + userId));
-        user.setPassword(encodedPassword);
-        userRepository.save(user);
+        requireUpdated(userRepository.updatePasswordAndIncrementSessionVersion(userId, encodedPassword), userId);
+    }
+
+    /**
+     * Revoga todas as sessões web emitidas para o usuário.
+     *
+     * @param userId usuário cujas sessões devem ser invalidadas
+     */
+    @Transactional
+    public void revokeWebSessions(UUID userId) {
+        requireUpdated(userRepository.incrementSessionVersion(userId), userId);
     }
 
     /**
@@ -219,5 +226,11 @@ public class UserService {
     @Transactional(readOnly = true)
     public List<User> searchByUsername(String query) {
         return userRepository.findTop20ByUsernameContainingIgnoreCase(query);
+    }
+
+    private void requireUpdated(int affectedRows, UUID userId) {
+        if (affectedRows == 0) {
+            throw new UserNotFoundException("Usuário não encontrado: " + userId);
+        }
     }
 }

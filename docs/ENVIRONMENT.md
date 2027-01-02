@@ -9,6 +9,7 @@ Obrigatorias em producao:
 - `JWT_SECRET`
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
+- `OAUTH2_REQUEST_SIGNING_KEY`
 
 > **`JWT_SECRET` e fail-fast (obrigatorio em todos os ambientes):** `application.yml`
 > nao tem mais default para `jwt.secret`. Na inicializacao, `JwtService` valida o
@@ -24,6 +25,7 @@ Importantes (com default em alguns cenarios):
 - `DATABASE_USER` (default: `nossalista`)
 - `FRONTEND_URL` (default: `http://localhost:5173`)
 - `REQUIRE_EMAIL_VERIFICATION` -> `app.auth.require-email-verification` (default: `false`)
+- `GOOGLE_LEGACY_BINDING_DEADLINE` -> `app.auth.google.legacy-binding-deadline` (default: `2027-04-01T03:00:00Z`)
 - `MCP_OAUTH_SIGNING_KEY`, `MCP_OAUTH_ISSUER`, `MCP_OAUTH_RESOURCE` — ver secao dedicada abaixo
 
 > **`MCP_OAUTH_SIGNING_KEY` e fail-fast (obrigatoria em todos os ambientes):**
@@ -62,6 +64,20 @@ Importantes (com default em alguns cenarios):
 > depois de decidir o tratamento das contas pre-existentes (backfill de
 > `email_verified` ou campanha de reverificacao) — ver `docs/DECISIONS.md`.
 
+> **`OAUTH2_REQUEST_SIGNING_KEY`:** chave dedicada de pelo menos 32 bytes para
+> assinar o cookie temporario do authorization request Google. Deve ser diferente
+> de `JWT_SECRET`; `OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS` e opcional durante uma
+> rotacao, mas exige `OAUTH2_REQUEST_SIGNING_KEY_PREVIOUS_RETIREMENT_DEADLINE`
+> em UTC ISO-8601 (por exemplo, `2026-09-22T12:03:00Z`). A chave anterior e
+> aceita somente antes desse prazo; defina-o para no maximo 180 segundos apos a
+> rotacao e remova ambas as variaveis ao encerrar a janela.
+
+> **`GOOGLE_LEGACY_BINDING_DEADLINE` (D-043):** instante absoluto ISO-8601 com fuso ate
+> quando uma conta Google criada antes da V19 pode ser vinculada pelo e-mail verificado.
+> No instante exato do prazo a janela ja esta fechada. **Ajuste para a data do deploy + 90
+> dias:** o default so equivale a 90 dias contados de 2027-01-01. Nao e relativo ao startup,
+> entao reiniciar o pod nao renova a janela. Valor vazio ou invalido impede o startup.
+
 Referencia de exemplo:
 - `backend/.env.example`
 
@@ -72,6 +88,10 @@ Referencia de exemplo:
 - `prod`: `name=__Host-nl_session`, `secure=true`, `same-site=Lax`, `Path=/`, sem `Domain`. A aplicacao falha no boot se esse profile nao estiver nessa configuracao segura.
 - `dev` e `test`: `name=nl_session`, `secure=false`, para permitir HTTP local. Nunca promover esse override para producao.
 - A duracao do cookie e `jwt.expiration` (atualmente 7 dias).
+- O cookie temporario do OAuth Google usa `__Host-nl_oauth2_request` em producao
+  e `nl_oauth2_request` em dev/teste, com validade de 180 segundos.
+- O claim `sv` do JWT precisa coincidir com `users.session_version`; logout e
+  reset de senha incrementam a versao e revogam todas as sessoes web.
 - `XSRF-TOKEN` nao e credencial: e legivel pela SPA e deve acompanhar mutacoes autenticadas pela sessao como `X-XSRF-TOKEN`. Os transportes MCP/OAuth e `/ws/**` sao excluidos do CSRF de sessao.
 
 Em producao, configure no Cloudflare uma regra de Redirect (ou Always Use HTTPS) para `http://nossalista.leoferolive.com.br/*` -> HTTPS, status **308**, antes do deploy da aplicacao. Nao habilite `server.forward-headers-strategy`: ver D-010, pois isso reabriria spoof de IP por headers forwarded.

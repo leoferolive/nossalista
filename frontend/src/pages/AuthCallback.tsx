@@ -15,16 +15,21 @@ interface CurrentUserResponse {
   onboardingCompletedAt?: string | null
 }
 
+function initialCallbackError(searchParams: URLSearchParams): string {
+  if (searchParams.get('error')) {
+    return 'Não foi possível concluir o login com Google. Tente novamente ou use outro método de acesso.'
+  }
+  return searchParams.get('code') ? '' : 'Código de autenticação não encontrado.'
+}
+
 export function AuthCallback() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { login } = useAuth()
   // searchParams já reflete a URL desde o primeiro render, então o caso
-  // "sem código" pode ser resolvido no initializer em vez de um setState
-  // síncrono no efeito — ver react-hooks/set-state-in-effect.
-  const [error, setError] = useState(() =>
-    searchParams.get('code') ? '' : 'Código de autenticação não encontrado.'
-  )
+  // "sem código" (ou rejeição do provedor) pode ser resolvido no initializer em
+  // vez de um setState síncrono no efeito — ver react-hooks/set-state-in-effect.
+  const [error, setError] = useState(() => initialCallbackError(searchParams))
   const hasProcessedRef = useRef(false)
 
   useEffect(() => {
@@ -34,7 +39,7 @@ export function AuthCallback() {
     hasProcessedRef.current = true
 
     const code = searchParams.get('code')
-    if (!code) {
+    if (searchParams.get('error') || !code) {
       return
     }
 

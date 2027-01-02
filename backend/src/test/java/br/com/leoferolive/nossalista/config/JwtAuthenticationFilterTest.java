@@ -2,49 +2,58 @@ package br.com.leoferolive.nossalista.config;
 
 import br.com.leoferolive.nossalista.auth.service.JwtService;
 import br.com.leoferolive.nossalista.auth.service.SessionCookieService;
+import br.com.leoferolive.nossalista.user.domain.AuthProvider;
 import br.com.leoferolive.nossalista.user.domain.Role;
 import br.com.leoferolive.nossalista.user.domain.User;
+import br.com.leoferolive.nossalista.user.repository.UserRepository;
 import br.com.leoferolive.nossalista.user.service.UserService;
-import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@Transactional
 @DisplayName("JwtAuthenticationFilter")
 class JwtAuthenticationFilterTest {
 
-    private JwtService jwtService;
-    private UserService userService;
-    private JwtAuthenticationFilter filter;
-    private SessionCookieService sessionCookieService;
+    private static final String TOKEN = "valid.jwt.token";
+
+    @Autowired
+    private UserRepository userRepository;
 
     private final UUID userId = UUID.randomUUID();
-    private static final String TOKEN = "valid.jwt.token";
+    private FakeJwtService jwtService;
+    private FakeCachedUserService userService;
+    private JwtAuthenticationFilter filter;
 
     @BeforeEach
     void setUp() {
-        jwtService = mock(JwtService.class);
-        userService = mock(UserService.class);
-        AuthenticatedUserCache cache =
-            new AuthenticatedUserCache(userService, Duration.ofSeconds(60));
-        sessionCookieService = mock(SessionCookieService.class);
-        filter = new JwtAuthenticationFilter(jwtService, cache, sessionCookieService);
-
-        when(jwtService.validateToken(TOKEN)).thenReturn(true);
-        when(jwtService.extractUserId(TOKEN)).thenReturn(userId);
+        jwtService = new FakeJwtService(userId, 0);
+        userService = new FakeCachedUserService(userRepository);
+        AuthenticatedUserCache cache = new AuthenticatedUserCache(userService, Duration.ofSeconds(60));
+        filter = new JwtAuthenticationFilter(
+            jwtService,
+            cache,
+            userRepository,
+            new FixedSessionCookieService(TOKEN)
+        );
     }
 
     @AfterEach
@@ -52,16 +61,28 @@ class JwtAuthenticationFilterTest {
         SecurityContextHolder.clearContext();
     }
 
-    private Authentication runFilterFor(User user) throws Exception {
-        when(userService.findById(userId)).thenReturn(Optional.of(user));
+    private Authentication runFilterFor(User principal) throws Exception {
+        persistCurrentSessionVersion(principal.getSessionVersion());
+        userService.serve(principal);
 
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        HttpServletResponse response = mock(HttpServletResponse.class);
-        FilterChain chain = mock(FilterChain.class);
-        when(sessionCookieService.extractToken(request)).thenReturn(Optional.of(TOKEN));
-
-        filter.doFilter(request, response, chain);
+        filter.doFilter(request(), new MockHttpServletResponse(), new MockFilterChain());
         return SecurityContextHolder.getContext().getAuthentication();
+    }
+
+    private MockHttpServletRequest request() {
+        return new MockHttpServletRequest();
+    }
+
+    private void persistCurrentSessionVersion(int sessionVersion) {
+        User sessionOwner = new User();
+        sessionOwner.setId(userId);
+        sessionOwner.setUsername("session-owner-" + userId);
+        sessionOwner.setEmail("session-owner-" + userId + "@example.com");
+        sessionOwner.setPassword("hashed-password");
+        sessionOwner.setAuthProvider(AuthProvider.EMAIL);
+        sessionOwner.setRole(Role.USER);
+        sessionOwner.setSessionVersion(sessionVersion);
+        userRepository.save(sessionOwner);
     }
 
     private User userWithRole(Role role) {
@@ -103,5 +124,89 @@ class JwtAuthenticationFilterTest {
         assertThat(auth.getAuthorities())
             .extracting(Object::toString)
             .containsExactly("ROLE_USER");
+    }
+
+    @Test
+    @DisplayName("versão de sessão é consultada diretamente e token revogado não autentica")
+    void sessionVersionMustMatchDirectRepositoryProjection() throws Exception {
+        User user = userWithRole(Role.USER);
+        user.setSessionVersion(1);
+
+        Authentication auth = runFilterFor(user);
+
+        assertThat(auth).isNull();
+    }
+
+    @Test
+    @DisplayName("JWT de sessão sem versão não autentica mesmo para versão zero")
+    void missingSessionVersionFailsClosed() throws Exception {
+        jwtService.setSessionVersion(null);
+
+        Authentication auth = runFilterFor(userWithRole(Role.USER));
+
+        assertThat(auth).isNull();
+    }
+
+    private static final class FakeJwtService extends JwtService {
+
+        private final UUID userId;
+        private Integer sessionVersion;
+
+        private FakeJwtService(UUID userId, Integer sessionVersion) {
+            this.userId = userId;
+            this.sessionVersion = sessionVersion;
+        }
+
+        @Override
+        public boolean validateToken(String token) {
+            return TOKEN.equals(token);
+        }
+
+        @Override
+        public UUID extractUserId(String token) {
+            return userId;
+        }
+
+        @Override
+        public Integer extractSessionVersion(String token) {
+            return sessionVersion;
+        }
+
+        private void setSessionVersion(Integer sessionVersion) {
+            this.sessionVersion = sessionVersion;
+        }
+    }
+
+    private static final class FakeCachedUserService extends UserService {
+
+        private User cachedUser;
+
+        private FakeCachedUserService(UserRepository userRepository) {
+            super(userRepository);
+        }
+
+        @Override
+        public Optional<User> findById(UUID id) {
+            return Optional.ofNullable(cachedUser);
+        }
+
+        private void serve(User user) {
+            cachedUser = user;
+        }
+    }
+
+    private static final class FixedSessionCookieService extends SessionCookieService {
+
+        private final String token;
+
+        private FixedSessionCookieService(String token) {
+            super(new MockEnvironment());
+            this.token = token;
+        }
+
+        @Override
+        public Optional<String> extractToken(HttpServletRequest request) {
+            return Optional.ofNullable(token);
+        }
     }
 }

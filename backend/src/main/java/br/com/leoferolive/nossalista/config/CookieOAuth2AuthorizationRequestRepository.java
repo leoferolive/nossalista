@@ -1,9 +1,14 @@
 package br.com.leoferolive.nossalista.config;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.jackson2.SecurityJackson2Modules;
@@ -11,54 +16,70 @@ import org.springframework.security.oauth2.client.web.AuthorizationRequestReposi
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
 
-/**
- * Guarda o {@link OAuth2AuthorizationRequest} (o {@code state} anti-CSRF + dados
- * do fluxo OAuth2) num COOKIE curto, em vez da {@code HttpSession}.
- *
- * <p><b>Por quê:</b> a aplicação roda com {@code SessionCreationPolicy.STATELESS}
- * (JWT). O repositório padrão do Spring para o authorization-request é
- * {@code HttpSessionOAuth2AuthorizationRequestRepository}, que depende da sessão
- * HTTP — incompatível com STATELESS. Sem ele persistir, a validação de
- * {@code state} no callback do Google fica quebrada/não-determinística e o
- * callback vira re-executável, emitindo múltiplos one-time codes órfãos (o login
- * Google nunca completa). Guardando o authorization-request num cookie próprio,
- * o {@code state} é validado corretamente sem sessão — mantendo a API stateless.</p>
- *
- * <p>O cookie é {@code HttpOnly} + {@code Secure} + {@code SameSite=Lax} (permite
- * o envio no retorno top-level GET do Google) e vive só durante o fluxo (180s).
- * A (de)serialização usa Jackson com os {@link SecurityJackson2Modules} do Spring
- * Security (typing por allowlist), em vez de serialização Java nativa — evitando a
- * brecha de desserialização de objetos arbitrários (CWE-502).</p>
- */
+/** Guarda o authorization-request OAuth2 num envelope assinado sem HttpSession. */
 @Component
 public class CookieOAuth2AuthorizationRequestRepository
         implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
-    static final String COOKIE_NAME = "OAUTH2_AUTH_REQUEST";
-    private static final int TTL_SECONDS = 180;
+    static final String COOKIE_NAME = "nl_oauth2_request";
+    static final String PRODUCTION_COOKIE_NAME = "__Host-nl_oauth2_request";
+    static final int TTL_SECONDS = 180;
+    private static final int MAX_COOKIE_VALUE_LENGTH = 4096;
+    private static final String DEFAULT_TEST_SIGNING_KEY =
+        "test-oauth2-request-signing-key-minimum-32-bytes";
 
-    /**
-     * ObjectMapper com os módulos de segurança do Spring (inclui o mixin de
-     * {@code OAuth2AuthorizationRequest}), permitindo (de)serializar o
-     * authorization-request com typing restrito a uma allowlist de classes
-     * confiáveis — sem serialização Java nativa.
-     */
     private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final OAuth2RequestCookieKeyRing keyRing;
+    private final String cookieName;
+    private final boolean secure;
 
-    public CookieOAuth2AuthorizationRequestRepository() {
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.registerModules(
-            SecurityJackson2Modules.getModules(getClass().getClassLoader()));
+    @Autowired
+    public CookieOAuth2AuthorizationRequestRepository(
+        Environment environment,
+        @Value("${app.auth.oauth2-request-cookie.signing-key}") String signingKey,
+        @Value("${app.auth.oauth2-request-cookie.previous-signing-key:}") String previousSigningKey,
+        @Value("${app.auth.oauth2-request-cookie.previous-signing-key-retirement-deadline:}")
+        String previousSigningKeyRetirementDeadline,
+        @Value("${jwt.secret}") String jwtSecret
+    ) {
+        this(environment, signingKey, previousSigningKey, previousSigningKeyRetirementDeadline,
+            jwtSecret, Clock.systemUTC());
+    }
+
+    /** Constructor used by focused unit tests without a Spring context. */
+    CookieOAuth2AuthorizationRequestRepository() {
+        this(null, DEFAULT_TEST_SIGNING_KEY, "", "", "different-jwt-secret", Clock.systemUTC());
+    }
+
+    CookieOAuth2AuthorizationRequestRepository(
+        Environment environment, String signingKey, String previousSigningKey, String jwtSecret, Clock clock
+    ) {
+        this(environment, signingKey, previousSigningKey,
+            OAuth2RequestCookieKeyRing.configuredRetirementDeadline(environment), jwtSecret, clock);
+    }
+
+    private CookieOAuth2AuthorizationRequestRepository(
+        Environment environment, String signingKey, String previousSigningKey,
+        String previousSigningKeyRetirementDeadline, String jwtSecret, Clock clock
+    ) {
+        this.clock = clock;
+        this.keyRing = new OAuth2RequestCookieKeyRing(signingKey, previousSigningKey,
+            previousSigningKeyRetirementDeadline, jwtSecret, clock);
+        OAuth2RequestCookieSettings cookieSettings = OAuth2RequestCookieSettings.resolve(environment);
+        this.cookieName = cookieSettings.name();
+        this.secure = cookieSettings.secure();
+        this.objectMapper = createObjectMapper();
     }
 
     @Override
     public OAuth2AuthorizationRequest loadAuthorizationRequest(HttpServletRequest request) {
-        return readCookie(request).map(this::deserialize).orElse(null);
+        return readCookie(request).flatMap(this::deserialize).orElse(null);
     }
 
     @Override
@@ -68,24 +89,27 @@ public class CookieOAuth2AuthorizationRequestRepository
             clearCookie(response);
             return;
         }
-        response.addHeader(HttpHeaders.SET_COOKIE, buildCookie(serialize(authorizationRequest), TTL_SECONDS).toString());
+        String envelope = serialize(authorizationRequest);
+        requireCookieSize(envelope);
+        response.addHeader(HttpHeaders.SET_COOKIE, buildCookie(envelope, TTL_SECONDS).toString());
     }
 
     @Override
     public OAuth2AuthorizationRequest removeAuthorizationRequest(HttpServletRequest request,
                                                                  HttpServletResponse response) {
-        OAuth2AuthorizationRequest authorizationRequest = loadAuthorizationRequest(request);
-        if (authorizationRequest != null) {
+        Optional<String> rawCookie = readCookie(request);
+        OAuth2AuthorizationRequest authorizationRequest = rawCookie.flatMap(this::deserialize).orElse(null);
+        if (rawCookie.isPresent()) {
             clearCookie(response);
         }
         return authorizationRequest;
     }
 
     private ResponseCookie buildCookie(String value, int maxAgeSeconds) {
-        return ResponseCookie.from(COOKIE_NAME, value)
+        return ResponseCookie.from(cookieName, value)
             .path("/")
             .httpOnly(true)
-            .secure(true)
+            .secure(secure)
             .sameSite("Lax")
             .maxAge(maxAgeSeconds)
             .build();
@@ -101,28 +125,105 @@ public class CookieOAuth2AuthorizationRequestRepository
             return Optional.empty();
         }
         return Arrays.stream(cookies)
-            .filter(c -> COOKIE_NAME.equals(c.getName()))
+            .filter(cookie -> cookieName.equals(cookie.getName()))
             .map(Cookie::getValue)
-            .filter(v -> v != null && !v.isBlank())
+            .filter(value -> value != null && !value.isBlank())
             .findFirst();
     }
 
     private String serialize(OAuth2AuthorizationRequest authorizationRequest) {
         try {
-            byte[] json = objectMapper.writeValueAsBytes(authorizationRequest);
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(json);
+            byte[] payload = serializedPayload(authorizationRequest);
+            return encode(payload) + "." + encode(keyRing.sign(payload));
         } catch (Exception e) {
             throw new IllegalStateException("Falha ao serializar OAuth2AuthorizationRequest", e);
         }
     }
 
-    private OAuth2AuthorizationRequest deserialize(String value) {
+    private byte[] serializedPayload(OAuth2AuthorizationRequest authorizationRequest) throws Exception {
+        long issuedAt = clock.instant().getEpochSecond();
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("iat", issuedAt);
+        payload.put("exp", issuedAt + TTL_SECONDS);
+        payload.set("request", objectMapper.valueToTree(authorizationRequest));
+        return objectMapper.writeValueAsBytes(payload);
+    }
+
+    private Optional<OAuth2AuthorizationRequest> deserialize(String envelope) {
+        return verifiedPayload(envelope).flatMap(this::toUnexpiredAuthorizationRequest);
+    }
+
+    private Optional<JsonNode> verifiedPayload(String envelope) {
+        if (envelope.length() > MAX_COOKIE_VALUE_LENGTH) {
+            return Optional.empty();
+        }
+        String[] parts = envelope.split("\\.", -1);
+        if (parts.length != 2 || !isValidSignature(parts[0], parts[1])) {
+            return Optional.empty();
+        }
+        return decodePayload(parts[0]);
+    }
+
+    private Optional<JsonNode> decodePayload(String payloadPart) {
         try {
-            byte[] json = Base64.getUrlDecoder().decode(value);
-            return objectMapper.readValue(new String(json, StandardCharsets.UTF_8), OAuth2AuthorizationRequest.class);
+            return Optional.of(objectMapper.readTree(Base64.getUrlDecoder().decode(payloadPart)));
         } catch (Exception e) {
-            // Cookie ausente/corrompido/adulterado — trata como ausente (refaz o fluxo).
-            return null;
+            return Optional.empty();
         }
     }
+
+    private Optional<OAuth2AuthorizationRequest> toUnexpiredAuthorizationRequest(JsonNode payload) {
+        if (!hasValidLifetime(payload)) {
+            return Optional.empty();
+        }
+        JsonNode request = payload.get("request");
+        if (request == null || request.isNull()) {
+            return Optional.empty();
+        }
+        return deserializeAuthorizationRequest(request);
+    }
+
+    private Optional<OAuth2AuthorizationRequest> deserializeAuthorizationRequest(JsonNode request) {
+        try {
+            return Optional.of(objectMapper.treeToValue(request, OAuth2AuthorizationRequest.class));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    private boolean hasValidLifetime(JsonNode payload) {
+        long now = clock.instant().getEpochSecond();
+        long issuedAt = payload.path("iat").asLong(Long.MIN_VALUE);
+        long expiresAt = payload.path("exp").asLong(Long.MIN_VALUE);
+        return issuedAt <= now && expiresAt > now && expiresAt - issuedAt <= TTL_SECONDS;
+    }
+
+    private boolean isValidSignature(String payloadPart, String signaturePart) {
+        try {
+            byte[] payload = Base64.getUrlDecoder().decode(payloadPart);
+            byte[] received = Base64.getUrlDecoder().decode(signaturePart);
+            return keyRing.matches(payload, received);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private String encode(byte[] value) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModules(SecurityJackson2Modules.getModules(
+            CookieOAuth2AuthorizationRequestRepository.class.getClassLoader()));
+        return mapper;
+    }
+
+
+    private static void requireCookieSize(String envelope) {
+        if (envelope.length() > MAX_COOKIE_VALUE_LENGTH) {
+            throw new IllegalStateException("OAuth2 authorization-request excede o limite do cookie");
+        }
+    }
+
 }
