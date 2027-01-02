@@ -199,8 +199,8 @@ textarea {
   border: 1px solid var(--nl-border);
   border-radius: 1.75rem;
   box-shadow: var(--nl-card-shadow);
-  backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   overflow: hidden;
 }
 
@@ -242,13 +242,13 @@ textarea {
   border: 1px solid var(--nl-border);
   border-radius: 1.75rem;
   box-shadow: var(--nl-card-shadow);
-  backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
 
 .nl-glass {
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   background: color-mix(in srgb, var(--nl-surface) 80%, transparent);
 }
 
@@ -575,8 +575,8 @@ textarea {
   justify-content: center;
   padding: 1rem;
   background: var(--nl-overlay);
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .nl-modal-panel {
@@ -630,8 +630,8 @@ textarea {
   justify-content: center;
   padding: 0.75rem;
   background: color-mix(in srgb, var(--nl-overlay) 94%, rgba(3, 6, 9, 0.16));
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .nl-sheet-panel {
