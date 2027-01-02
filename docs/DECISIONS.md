@@ -1734,3 +1734,15 @@ compartilhado (`monitoring`, `kube-prometheus-stack`):
 - **Risco aceito:** `workbox-build` 7.4.1 declara `glob` ^11.0.1, entao a 15 fica fora da faixa
   suportada. O `glob` so roda no build, para montar o precache do service worker.
 - **Remover o override** quando o `workbox-build` declarar `glob` >= 15.0.14.
+
+## D-045 Spring AI 2.1.1 sobre Spring Boot 4.1.3
+
+- **Data:** 2027-01-01
+- **Contexto:** a D-041 deixou o bump `spring-ai-bom` 2.0.1→2.1.1 (PR #173) para decisao dedicada. O
+  autoconfigure 2.1.1 declara Spring Boot 4.2.1, e o app segue na 4.1.3.
+- **Decisao:** adotar a 2.1.1 sem subir o Boot. No jar so mudam os modulos Spring AI/MCP (SDK MCP
+  2.0.0→2.2.1) e o `json-schema-validator`.
+- **Evidencia:** suite completa verde; respostas de `initialize` e `tools/list` em `/mcp` identicas as
+  da v0.0.122, com as mesmas 13 tools; referencias dos jars novos conferidas contra as libs do app.
+- **Risco aceito:** o upstream nao compila a 2.1.1 contra o Boot 4.1. Se surgir incompatibilidade,
+  voltar a `spring-ai.version` para 2.0.1.
